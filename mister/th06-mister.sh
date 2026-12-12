@@ -7,6 +7,8 @@
 #                       when the game ends at once on a core change the driver's put-back does not run, so this script
 #                       puts the clock back itself after the program, however it ended)
 #   PND_SPLASH=0        no start animation, when Pinedra Collection's settings say so
+#   TH06_RENDERER=ff    the fixed-function GL backend: Pinedra's GL has no shaders (the default, WebGL, crashes in
+#                       its shader set-up there)
 #   TH06_END_ON_TERM=1  SIGTERM ends the game at once (status 75): the driver's ask when the core went away
 #   TH06_SWAP=0         the swap does not wait for the display (vsync off); the game's own timer paces 60 frames a
 #                       second. TH06_SWAP=1: vsync on
@@ -21,6 +23,7 @@ export PND_FRAMES_AHEAD=1
 export PND_CPU_MHZ=1000
 export TH06_SWAP=0
 export TH06_END_ON_TERM=1
+export TH06_RENDERER=ff
 export LD_LIBRARY_PATH="$PWD/lib"
 export SDL_VIDEO_GL_DRIVER="$PWD/lib/libGL.so.1"
 # th06-mister.cfg beside it: the settings MiSTer_TH06's OSD writes ("key = value"; a commented line counts for nothing)
