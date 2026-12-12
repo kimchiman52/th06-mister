@@ -1,5 +1,7 @@
 #include "Player.hpp"
 
+#include <cstdlib>
+
 #include <cmath>
 #include <cstring>
 
@@ -1394,6 +1396,13 @@ void Player::ScoreGraze(const ZunVec3 *center) const
 void Player::Die()
 {
     int curLaserTimerIdx;
+
+    // TH06_INVINCIBLE=1 (a test hook): the player is never hit, so a scripted run plays every stage to its end
+    static const bool invincible = std::getenv("TH06_INVINCIBLE") != NULL;
+    if (invincible)
+    {
+        return;
+    }
 
     g_EnemyManager.spellcardInfo.isCapturing = 0;
     g_EffectManager.SpawnParticles(PARTICLE_EFFECT_UNK_12, &this->positionCenter, 1, COLOR_NEONBLUE);

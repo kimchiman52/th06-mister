@@ -73,6 +73,7 @@ ZunResult SoundPlayer::InitializeDSound()
     {
         goto fail;
     }
+    this->deviceSamples = obtainedAudio.samples;
 
     this->backgroundMusicThreadHandle = std::thread(&SoundPlayer::BackgroundMusicPlayerThread, this);
 
@@ -529,6 +530,7 @@ void SoundPlayer::MixAudio(u32 samples)
 
     if (this->backgroundMusic.srcWav.fileStream != NULL)
     {
+        static std::vector<u16> musicChunk;
         u32 samplesMixed = 0;
         f32 fadeoutMult;
 
@@ -548,12 +550,16 @@ void SoundPlayer::MixAudio(u32 samples)
             const u32 samplesToMix =
                 std::min((samples / 2) - samplesMixed, this->backgroundMusic.loopEnd - this->backgroundMusic.pos);
 
-            for (u32 j = 0; j < samplesToMix; j++)
+            // mister: one read for the whole piece (it was two SDL_ReadLE16 calls a sample frame, a stdio read each),
+            //   and each frame at its own place: the piece after a loop point went to samplesMixed's sample instead
+            //   of its frame (half-way back into the piece before)
+            musicChunk.resize(samplesToMix * 2);
+            const size_t framesRead =
+                SDL_RWread(this->backgroundMusic.srcWav.fileStream, musicChunk.data(), 4, samplesToMix);
+            std::fill(musicChunk.begin() + framesRead * 2, musicChunk.end(), 0);
+            for (u32 j = 0; j < samplesToMix * 2; j++)
             {
-                mixBuffer[samplesMixed + j * 2] +=
-                    ((i16)SDL_ReadLE16(this->backgroundMusic.srcWav.fileStream)) * fadeoutMult;
-                mixBuffer[samplesMixed + j * 2 + 1] +=
-                    ((i16)SDL_ReadLE16(this->backgroundMusic.srcWav.fileStream)) * fadeoutMult;
+                mixBuffer[samplesMixed * 2 + j] += (i16)SDL_SwapLE16(musicChunk[j]) * fadeoutMult;
             }
 
             this->backgroundMusic.pos += samplesToMix;
@@ -616,39 +622,32 @@ void SoundPlayer::MixAudio(u32 samples)
 // EoSD originally just used this function to manage the streaming of the music WAV file.
 //   We also use it to mix and queue audio, since we have to do that manually and doing it
 //   in a thread keeps sound running continuously, even if the main thread runs into lag
+std::atomic<u32> g_AudioUnderruns;
+
 void SoundPlayer::BackgroundMusicPlayerThread()
 {
     SDL_PauseAudioDevice(this->audioDev, 0);
 
-    u32 latencyLimit = 14'700; // ~5 frames
+    // mister: the queue is kept filled from its own level, not from the clock. Upstream sent what the clock said had
+    //   passed plus 1024 samples, so the queue held about 1024 while SDL takes a device buffer (2048 samples) from it
+    //   at a time: each take found it short and SDL played silence for the rest (gaps; counted in g_AudioUnderruns).
+    //   Now it holds one device buffer plus 1024 samples (~70 ms at 44.1 kHz) and never more.
+    const u32 queueFrames = this->deviceSamples + 1024;
     u64 samplesSent = 0;
-    u64 startTick = SDL_GetTicks64();
 
     while (1)
     {
-        u64 curTicks = SDL_GetTicks64();
+        const u32 queued = SDL_GetQueuedAudioSize(this->audioDev) / 4;
 
-        // Keep slightly more than 1 frame's worth of samples in the audio buffer at all times
-        i32 targetSamples = (curTicks - startTick) * 44.100 - samplesSent + 1024;
-
-        // Quick and dirty checks to keep audio latency low
-        //   Can probably be horribly broken, but I don't have weaker hardware to test on
-        if (SDL_GetQueuedAudioSize(this->audioDev) > latencyLimit)
+        if (samplesSent > 0 && queued == 0)
         {
-            latencyLimit += 2'940; // 1 frame
-            samplesSent += targetSamples;
-            targetSamples = 0;
-        }
-        else if (targetSamples > 1024)
-        {
-            samplesSent += targetSamples - 1024;
-            targetSamples = 1024;
+            g_AudioUnderruns++;
         }
 
-        if (targetSamples > 0)
+        if (queued < queueFrames)
         {
-            this->MixAudio(targetSamples * 2);
-            samplesSent += targetSamples;
+            this->MixAudio((queueFrames - queued) * 2);
+            samplesSent += queueFrames - queued;
         }
 
         if (this->terminateFlag)

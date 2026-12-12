@@ -23,6 +23,7 @@
 
 #include <SDL2/SDL_gamecontroller.h>
 #include <SDL2/SDL_timer.h>
+#include <cstdlib>
 #include <cstring>
 
 static const char *const g_ShortCharacterList[4] = {"ReimuA ", "ReimuB ", "MarisaA", "MarisaB"};
@@ -683,6 +684,12 @@ ChainCallbackResult MainMenu::OnUpdate(MainMenu *menu)
                 if (g_GameManager.difficulty < 4)
                 {
                     g_GameManager.currentStage = 0;
+                    // mister: TH06_STAGE=N (a test hook): a new game starts at stage N (1 to 6)
+                    const char *firstStage = std::getenv("TH06_STAGE");
+                    if (firstStage != NULL && std::atoi(firstStage) >= 1 && std::atoi(firstStage) <= 6)
+                    {
+                        g_GameManager.currentStage = std::atoi(firstStage) - 1;
+                    }
                 }
                 else
                 {

@@ -3,6 +3,7 @@
 #include "Supervisor.hpp"
 #include "i18n.hpp"
 #include <SDL2/SDL.h>
+#include <cstdlib>
 
 void FixedFunctionGL::SetContextFlags()
 {
@@ -51,7 +52,9 @@ GfxInterface *FixedFunctionGL::Init()
         return NULL;
     }
 
-    SDL_GL_SetSwapInterval(1);
+    // mister: TH06_SWAP=0 swaps without waiting for the display (vsync off; the game's own timer still paces 60 fps)
+    const char *swap = std::getenv("TH06_SWAP");
+    SDL_GL_SetSwapInterval(swap != NULL ? std::atoi(swap) : 1);
 
     g_glFuncTable.ResolveFunctions(false);
 
