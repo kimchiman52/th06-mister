@@ -178,26 +178,40 @@ static inline int game_end(const char *exe, int wait_ms, int *ms_taken)
 
 // The button check page (OSD only; the game gets no input while it is open): the OSD's lines for the bits the first
 // pad holds, as input.cpp's mask gives them (bits 0..3 right left down up, then the core's buttons from bit 4 in the
-// Pinedra core's order, A B X Y L R Select Start), named by what the game does with them (the game's default
-// controller mapping, src/Supervisor.cpp g_ControllerMapping: A shot, B bomb, L focus, R skip, Start pause). A held
-// label is drawn inverted, between two 0x0c bytes (osd.cpp OsdWriteOffset turns inverted text on and off at a 0x0c and
-// gives it no room), so nothing moves. Lines of up to 63 bytes; the OSD shows 29 characters. Returns the line count.
+// Pinedra core's order, A B X Y L R Select Start L2 R2 L3 R3). names is the core's buttons named as for
+// set_ovr_buttons ("Shot,Bomb,-,..."): a "-" button (one the game does not use) is left off the page; the others take
+// the places on the right in their order, two to a line with an empty line between. The directions are a cross on the
+// left. A held label is drawn inverted, between two 0x0c bytes (osd.cpp OsdWriteOffset turns inverted text on and off
+// at a 0x0c and gives it no room), so nothing moves. Lines of up to 63 bytes; the OSD shows 29 characters. Returns the
+// line count.
 #define BTNCHECK_LINES 10
-static inline int btncheck_render(uint32_t p1, char (*line)[64])
+static inline int btncheck_render(uint32_t p1, const char *names, char (*line)[64])
 {
-	struct Cell { const char *name; int col; uint32_t bit; };
-	static const Cell cells[BTNCHECK_LINES][4] = {
-		{},
-		{ { "Up", 3, 0x08 }, { "Shot", 14, 0x10 }, { "Bomb", 21, 0x20 } },
-		{ { "Left", 0, 0x02 }, { "Right", 5, 0x01 } },
-		{ { "Down", 2, 0x04 }, { "Focus", 14, 0x100 }, { "Skip", 21, 0x200 } },
-		{},
-		{ { "Pause", 14, 0x800 }, { "Select", 21, 0x400 } },
-		{ { "X", 14, 0x40 }, { "Y", 21, 0x80 } },
-		{},
-		{},
-		{},
+	struct Cell { char name[16]; int col; uint32_t bit; };
+	Cell cells[BTNCHECK_LINES][4] = {};
+	int count[BTNCHECK_LINES] = {};
+	auto put = [&](int r, const char *name, size_t len, int col, uint32_t bit) {
+		Cell &c = cells[r][count[r]++];
+		snprintf(c.name, sizeof c.name, "%.*s", (int)len, name);
+		c.col = col;
+		c.bit = bit;
 	};
+	put(1, "Up", 2, 3, 0x08);
+	put(2, "Left", 4, 0, 0x02);
+	put(2, "Right", 5, 5, 0x01);
+	put(3, "Down", 4, 2, 0x04);
+	int used = 0;
+	const char *p = names;
+	for (int b = 0; b < 12 && p && *p; b++)
+	{
+		size_t len = strcspn(p, ",");
+		if (!(len == 1 && *p == '-') && len && used < 6)
+		{
+			put(1 + 2 * (used / 2), p, len, used % 2 ? 21 : 14, 0x10u << b);
+			used++;
+		}
+		p += len + (p[len] == ',');
+	}
 	for (int r = 0; r < BTNCHECK_LINES; r++)
 	{
 		char *w = line[r];
@@ -209,7 +223,7 @@ static inline int btncheck_render(uint32_t p1, char (*line)[64])
 		}
 		*w++ = ' ';
 		col++;
-		for (int c = 0; c < 4 && cells[r][c].name; c++)
+		for (int c = 0; c < count[r]; c++)
 		{
 			const Cell &k = cells[r][c];
 			for (; col < 1 + k.col; col++) *w++ = ' ';

@@ -185,7 +185,7 @@ int btncheck_rows(char (*line)[64], int max, uint32_t *pick)
 {
 	input_get_joy_mask_raw(g_btn_drawn, 1);
 	*pick = 0;
-	return max < BTNCHECK_LINES ? max : btncheck_render(g_btn_drawn[0], line);
+	return max < BTNCHECK_LINES ? max : btncheck_render(g_btn_drawn[0], kButtons, line);
 }
 
 int btncheck_act(int row, int key)
