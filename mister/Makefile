@@ -17,7 +17,7 @@ IMGTTF_LIBS ?= -L$(DEPS)/lib -lSDL2_image -lSDL2_ttf -lfreetype
 SRCS := AnmManager AsciiManager BombData BulletData BulletManager Chain Controller EclManager EffectManager \
   Ending EnemyEclInstr EnemyManager FileSystem GameErrorContext GameManager GameWindow Gui ItemManager main \
   MainMenu MidiOutput MusicRoom Player ReplayManager ResultScreen Rng ScreenEffect SoundPlayer Stage Supervisor \
-  TextHelper ZunMath utils ZunTimer graphics/GLFunc graphics/FixedFunctionGL graphics/WebGL graphics/Software \
+  TextHelper Tate FieldLock ZunMath utils ZunTimer graphics/GLFunc graphics/FixedFunctionGL graphics/WebGL graphics/Software \
   pbg3/FileAbstraction pbg3/IPbg3Parser pbg3/Pbg3Archive pbg3/Pbg3Parser thirdparty/sjis_converter
 DEFS := -DNDEBUG
 LIBS :=

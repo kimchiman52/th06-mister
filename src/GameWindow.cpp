@@ -1,3 +1,4 @@
+#include "Tate.hpp"
 #include "GameWindow.hpp"
 #include "AnmManager.hpp"
 #include "Player.hpp"
@@ -14,6 +15,7 @@
 #include "utils.hpp"
 
 #include "graphics/GLFunc.hpp"
+#include "FieldLock.hpp"
 
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_timer.h>
@@ -29,6 +31,9 @@ i32 g_TickCountToEffectiveFramerate;
 f64 g_LastFrameTime;
 
 #define FRAME_TIME (1000. / 60.)
+// mister: a frame's time in ms: 1000/60, or the field lock's after the last present (FieldLock.cpp: the frames held at
+//   their place in the CRT's field, at its rate, with vsync off)
+static f64 s_FrameTime = FRAME_TIME;
 
 static const struct
 {
@@ -128,6 +133,7 @@ RenderResult GameWindow::Render()
     {
     RUN_CHAINS:
         u64 statsT0 = StatsNow();
+        Tate::BeginFrame();
         if (g_Supervisor.cfg.frameskipConfig <= this->curFrame)
         {
             if (g_Supervisor.RedrawWholeFrame())
@@ -182,6 +188,7 @@ RenderResult GameWindow::Render()
 
     if (g_Supervisor.cfg.windowed || g_Supervisor.ShouldRunAt60Fps())
     {
+        FieldLock::Start();
         if (this->curFrame != 0)
         {
             g_Supervisor.framerateMultiplier = 1.0;
@@ -191,13 +198,13 @@ RenderResult GameWindow::Render()
                 g_LastFrameTime = slowdown;
             }
             delta = std::fabs(slowdown - g_LastFrameTime);
-            if (delta >= FRAME_TIME)
+            if (delta >= s_FrameTime)
             {
                 do
                 {
-                    g_LastFrameTime += FRAME_TIME;
-                    delta -= FRAME_TIME;
-                } while (delta >= FRAME_TIME);
+                    g_LastFrameTime += s_FrameTime;
+                    delta -= s_FrameTime;
+                } while (delta >= s_FrameTime);
 
                 if (g_Supervisor.cfg.frameskipConfig < this->curFrame)
                     goto I_HAVE_NO_CLUE_WHY_BUT_I_MUST_JUMP_HERE;
@@ -205,9 +212,9 @@ RenderResult GameWindow::Render()
             }
             // mister: the wait for the next frame's time sleeps instead of spinning through the main loop (that spin
             //   took a whole CPU from the sound and the GPU driver's threads); woken a millisecond early
-            if (FRAME_TIME - delta > 2.0)
+            if (s_FrameTime - delta > 2.0)
             {
-                SDL_Delay((u32)(FRAME_TIME - delta) - 1);
+                SDL_Delay((u32)(s_FrameTime - delta) - 1);
             }
         }
     }
@@ -221,6 +228,7 @@ RenderResult GameWindow::Render()
 
     I_HAVE_NO_CLUE_WHY_BUT_I_MUST_JUMP_HERE:
         Present();
+        s_FrameTime = FieldLock::NextFrameSeconds() * 1000.0;
         if (g_Supervisor.framerateMultiplier == 0.f)
         {
             if (2 <= g_TickCountToEffectiveFramerate)

@@ -5,8 +5,9 @@
 //   the core page's lines: Button check first, then the core's own lines (Pinedra's: its Video page), "Game settings"
 //     right after the core's Video line, and "Restart" on the last line above exit, which loads the core again as it
 //     was: the game starts anew;
-//   Game settings: vsync on or off, written to th06-mister.cfg beside this program, which the start script
-//     (th06-mister.sh) reads as the game starts: it applies at the next start (Restart);
+//   Game settings: vsync on or off, and the screen (normal, or turned right or left for a monitor on its side: the
+//     game's tate layout), written to th06-mister.cfg beside this program, which the start script (th06-mister.sh)
+//     reads as the game starts: they apply at the next start (Restart);
 //   the lines on a 15 kHz CRT: the Pinedra core's own OSD option "15 kHz lines" (its status bits [4:3]: 0 Auto,
 //     1 Interlaced, 2 Progressive) is the setting. Changed on the core's Video page it is written into the file's
 //     lines key (Interlaced 480i, Progressive 240p; Auto writes nothing), which the start script turns into PND_240P
@@ -16,6 +17,10 @@
 //     15 kHz unless MiSTer.ini has forced_scandoubler) and "15 kHz refresh" (bit [5]: 60 Hz or 50 Hz) written into
 //     the file's analog key (15k60, 15k50, 31k): the start script asks the analog output for 59.94 at 15k60
 //     (PND_SCAN_HZ), 60 otherwise;
+//   the CRT's fields pace the picture: at a 15 kHz output the core's "VSync follows" (bit [6]: 0 HDMI, 1 Analog
+//     video; the SDK core's default is HDMI, and Pinedra's daemon applies the player's CRT settings only to Pinedra
+//     Collection's own games) is set to Analog video, at the start and when the output becomes 15 kHz, so the core
+//     takes each frame at the CRT's field, not at the HDMI output's 60.00 Hz blank (taken from MiSTer_TH07);
 //   another core loaded (the OSD, the menu's own load, MiSTer_cmd): the game ends first, at once (th06_game.h
 //     game_end), so the launcher takes it as the core gone and loads nothing over the new core;
 //   the loop sleeps: input_poll waits up to kIdleMs for a key or a pad when nothing else is to be done, and an event
@@ -94,6 +99,7 @@ const char *g_lines_opt;                        // the core's "15 kHz lines" sta
 uint32_t g_lines_set = ~0u;                     // the value we last gave them
 const char *g_analog_opt, *g_refresh_opt;       // the core's "Analog video" ("[2:1]") and "15 kHz refresh" ("[5]")
 const char *g_analog_seen = "";                 // the analog value as last written or read
+const char *g_vsync_opt;                        // the core's "VSync follows" ("[6]"), or null
 
 void cfg_read(char *text, size_t cap)
 {
@@ -148,13 +154,24 @@ void put_line(char *line, const char *left, const char *right)
 
 // ---- the pages ------------------------------------------------------------------------------------------------
 
-enum { ROW_VSYNC };
+enum { ROW_VSYNC, ROW_SCREEN };
+
+// the screen key's values, in the order the row steps through them, and what the row shows
+const char *const kScreens[][2] = { { "normal", "normal" }, { "right", "turned right" }, { "left", "turned left" } };
+
+int screen_now()
+{
+	for (int i = 1; i < 3; i++)
+		if (cfg_is("screen", kScreens[i][0])) return i;
+	return 0;
+}
 
 int settings_rows(char (*line)[64], int max, uint32_t *pick)
 {
 	int n = 0;
 	put_line(line[n++], "Vsync:", cfg_is("vsync", "on") ? "on" : "off");
-	*pick = 1u << ROW_VSYNC;
+	put_line(line[n++], "Screen:", kScreens[screen_now()][1]);
+	*pick = 1u << ROW_VSYNC | 1u << ROW_SCREEN;
 	const char *note[] = { "", " Applies at the next start", " (Restart, the last line).", "",
 	                       " 480i or 240p: the core's", " Video page, 15 kHz lines." };
 	for (size_t i = 0; i < sizeof note / sizeof note[0] && n < max; i++) snprintf(line[n++], 32, "%s", note[i]);
@@ -174,6 +191,12 @@ int settings_act(int row, int key)
 		return MENU_EXTRA_STAY;
 	}
 	if (row == ROW_VSYNC) settings_save("vsync", cfg_is("vsync", "on") ? "off" : "on");
+	if (row == ROW_SCREEN)
+	{
+		int i = screen_now();
+		i = key == MENU_KEY_LEFT ? (i + 2) % 3 : (i + 1) % 3;
+		settings_save("screen", kScreens[i][0]);
+	}
 	return MENU_EXTRA_DRAW;
 }
 
@@ -235,12 +258,21 @@ const char *analog_now()
 	return user_io_status_get(g_refresh_opt) ? "15k50" : "15k60";
 }
 
+// at a 15 kHz output the core's vertical sync follows the analog video (the CRT): see the top
+void vsync_follow(const char *a, const char *why)
+{
+	if (!g_vsync_opt || strncmp(a, "15k", 3) || user_io_status_get(g_vsync_opt) == 1) return;
+	user_io_status_set(g_vsync_opt, 1);
+	mlog("vsync: the core's VSync follows set to Analog video (a %s output, %s)", a, why);
+}
+
 void analog_watch(const char *why)
 {
 	if (!g_analog_opt || !g_refresh_opt) return;
 	const char *a = analog_now();
 	if (!strcmp(a, g_analog_seen)) return;
 	g_analog_seen = a;
+	vsync_follow(a, why);
 	int same = cfg_is("analog", a);
 	mlog("analog: the core's analog output %s (%s)%s", a, why, same ? ", the file's already" : "");
 	if (!same) settings_save("analog", a);
@@ -379,9 +411,10 @@ int main(int argc, char *argv[])
 		if (strstr(c, "O[4:3],15 kHz lines,Auto,Interlaced,Progressive")) g_lines_opt = "[4:3]";
 		if (strstr(c, "O[2:1],Analog video,Auto,31 kHz")) g_analog_opt = "[2:1]";
 		if (strstr(c, "O[5],15 kHz refresh,60 Hz,50 Hz")) g_refresh_opt = "[5]";
+		if (strstr(c, "O[6],VSync follows,HDMI,Analog video")) g_vsync_opt = "[6]";
 	}
-	mlog("core options: lines %s, analog %s, refresh %s", g_lines_opt ? g_lines_opt : "-",
-		g_analog_opt ? g_analog_opt : "-", g_refresh_opt ? g_refresh_opt : "-");
+	mlog("core options: lines %s, analog %s, refresh %s, vsync follows %s", g_lines_opt ? g_lines_opt : "-",
+		g_analog_opt ? g_analog_opt : "-", g_refresh_opt ? g_refresh_opt : "-", g_vsync_opt ? g_vsync_opt : "-");
 	if (access(g_cfg, F_OK) == 0) lines_apply(cfg_is("lines", "240p"), "the file, at the start");
 	analog_watch("at the start");
 

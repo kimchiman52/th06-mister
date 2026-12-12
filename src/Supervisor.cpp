@@ -357,7 +357,8 @@ ZunResult Supervisor::AddedCallback(Supervisor *s)
     s->midiOutput = new MidiOutput();
 
     // Replacing a seeding method that used win32 timeGetTime
-    g_Rng.Initialize((u16)std::time(NULL));
+    // mister test hook: TH06_SEED=N starts the random numbers at N (the same run twice, for A/B measurements)
+    g_Rng.Initialize(std::getenv("TH06_SEED") ? (u16)std::atoi(std::getenv("TH06_SEED")) : (u16)std::time(NULL));
 
     g_SoundPlayer.InitSoundBuffers();
     if (g_AnmManager->LoadAnm(ANM_FILE_TEXT, "data/text.anm", ANM_OFFSET_TEXT) != 0)

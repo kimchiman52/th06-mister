@@ -1,4 +1,5 @@
 #include "AsciiManager.hpp"
+#include "Tate.hpp"
 #include "StageMenu.hpp"
 
 #include "AnmManager.hpp"
@@ -212,7 +213,7 @@ void AsciiManager::DrawStrings(void)
     i32 padding_2;
     i32 padding_3;
     i32 i;
-    bool guiString;
+    u32 guiString; // mister: 0 full screen, 1 playfield, 2 tate's HUD strips (Gui::DrawGameScene's values)
     f32 charWidth;
     AsciiManagerString *string;
     u8 *text;
@@ -230,8 +231,20 @@ void AsciiManager::DrawStrings(void)
         charWidth = 14 * string->scale.x;
         if (guiString != string->isGui)
         {
+            if (Tate::On() && (string->isGui == 2 || guiString == 2))
+            {
+                g_AnmManager->FlushVertexBuffer();
+                Tate::Set(string->isGui == 2 ? Tate::HUD : Tate::PLAYFIELD);
+            }
             guiString = string->isGui;
-            if (guiString)
+            if (guiString == 2)
+            {
+                g_Supervisor.viewport.x = 0;
+                g_Supervisor.viewport.y = 0;
+                g_Supervisor.viewport.width = GAME_WINDOW_HEIGHT;
+                g_Supervisor.viewport.height = GAME_WINDOW_WIDTH;
+            }
+            else if (guiString)
             {
                 g_Supervisor.viewport.x = g_GameManager.arcadeRegionTopLeftPos.x;
                 g_Supervisor.viewport.y = g_GameManager.arcadeRegionTopLeftPos.y;
@@ -277,6 +290,18 @@ void AsciiManager::DrawStrings(void)
             }
             text++;
         }
+    }
+    if (guiString == 2)
+    {
+        // tate's HUD strings last: back to the playfield's map, with the full-screen viewport other strings leave
+        g_AnmManager->FlushVertexBuffer();
+        Tate::Set(Tate::PLAYFIELD);
+        g_Supervisor.viewport.x = 0;
+        g_Supervisor.viewport.y = 0;
+        g_Supervisor.viewport.width = GAME_WINDOW_WIDTH;
+        g_Supervisor.viewport.height = GAME_WINDOW_HEIGHT;
+        g_AnmManager->SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
+        g_Supervisor.viewport.Set();
     }
 }
 
