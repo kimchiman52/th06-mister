@@ -44,7 +44,7 @@ if [ "${1:-}" = --off ]; then
 fi
 case $HERE in "$FAT"/*) ;; *) echo "$HERE is not below $FAT"; exit 1 ;; esac
 case $HERE in *' '*) echo "$HERE has a space"; exit 1 ;; esac
-ls "$FAT/$CORE".rbf "$FAT/$CORE"_*.rbf > /dev/null 2>&1 || { echo "no core $FAT/$CORE[_YYYYMMDD].rbf (a copy of the SDK's Pinedra core)"; exit 1; }
+{ [ -f "$FAT/$CORE.rbf" ] || [ -n "$(ls "$FAT/$CORE"_*.rbf 2> /dev/null)" ]; } || { echo "no core $FAT/$CORE[_YYYYMMDD].rbf (a copy of the SDK's Pinedra core)"; exit 1; }
 [ -f "$HERE/launcher.sh" ] || { echo "no $HERE/launcher.sh (the SDK's standalone/launcher.sh)"; exit 1; }
 [ -f "$HERE/th06-mister.sh" ] && [ -f "$HERE/th06" ] || { echo "no th06 / th06-mister.sh in $HERE"; exit 1; }
 chmod +x "$HERE/launcher.sh" "$HERE/th06-mister.sh" "$HERE/th06"
