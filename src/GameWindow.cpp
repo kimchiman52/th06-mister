@@ -12,9 +12,14 @@
 #include "i18n.hpp"
 #include "utils.hpp"
 
+#include "graphics/GLFunc.hpp"
+
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_timer.h>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <vector>
 
 GameWindow g_GameWindow;
 GfxInterface *g_GfxBackend;
@@ -167,8 +172,55 @@ RenderResult GameWindow::Render()
     return RENDER_RESULT_KEEP_RUNNING;
 }
 
+// mister: test hooks, set by environment (none: the game as upstream).
+//   TH06_RENDERER=webgl|ff|soft  start with that backend only (the MiSTer's Pinedra GL is fixed function: ff)
+//   TH06_SHOT=N[,N...]           after frame N (counted at each present) the GL back buffer is saved as
+//                                TH06_SHOT_DIR/shot-N.bmp (TH06_SHOT_DIR default: the game folder), before the swap
+static u32 s_PresentCount;
+
+static void ShotIfAsked()
+{
+    const char *list = std::getenv("TH06_SHOT");
+    if (list == NULL || g_glFuncTable.glReadPixels == NULL)
+    {
+        return;
+    }
+    s_PresentCount++;
+    for (const char *p = list; *p != '\0';)
+    {
+        char *end;
+        unsigned long n = std::strtoul(p, &end, 10);
+        if (end == p)
+        {
+            break;
+        }
+        if (n == s_PresentCount)
+        {
+            const i32 w = GAME_WINDOW_WIDTH_REAL, h = GAME_WINDOW_HEIGHT_REAL;
+            std::vector<u8> rows(w * h * 4), flipped(w * h * 4);
+            g_glFuncTable.glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rows.data());
+            for (i32 y = 0; y < h; y++)
+            {
+                std::memcpy(&flipped[y * w * 4], &rows[(h - 1 - y) * w * 4], w * 4);
+            }
+            SDL_Surface *s =
+                SDL_CreateRGBSurfaceWithFormatFrom(flipped.data(), w, h, 32, w * 4, SDL_PIXELFORMAT_ABGR8888);
+            const char *dir = std::getenv("TH06_SHOT_DIR");
+            char path[512];
+            std::snprintf(path, sizeof(path), "%s/shot-%lu.bmp", dir ? dir : ".", n);
+            if (s != NULL)
+            {
+                std::printf("TH06_SHOT %s: %s\n", path, SDL_SaveBMP(s, path) == 0 ? "saved" : SDL_GetError());
+                SDL_FreeSurface(s);
+            }
+        }
+        p = *end == ',' ? end + 1 : end;
+    }
+}
+
 void GameWindow::Present()
 {
+    ShotIfAsked();
     // In D3D, this was done after the present call, but SDL makes no guarantees
     // about the color buffer state immediately after a swap, so it has to be moved to be before it
     g_AnmManager->TakeScreenshotIfRequested();
@@ -186,8 +238,14 @@ void GameWindow::CreateGameWindow()
 {
     SDL_Init(SDL_INIT_GAMECONTROLLER);
 
+    const char *only = std::getenv("TH06_RENDERER");
+    static const char *const onlyNames[] = {"webgl", "ff", "soft"};
     for (u32 i = 0; i < ARRAY_SIZE(s_RenderBackends); i++)
     {
+        if (only != NULL && std::strcmp(only, onlyNames[i]) != 0)
+        {
+            continue;
+        }
         g_GfxBackend = s_RenderBackends[i].TryInit();
         if (g_GfxBackend)
         {
