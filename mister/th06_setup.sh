@@ -20,14 +20,14 @@
 # "main=<this folder below /media/fat>/MiSTer_TH06"); without it the entry runs with MiSTer's own main program.
 # --off removes the boot line and the shortcut and stops the daemon.
 #   TH06_MENU_DIR   the menu folder for the shortcut (default /media/fat/_Ports)
-#   TH06_MENU_NAME  the entry's name (default "Touhou 6 EoSD (test)")
+#   TH06_MENU_NAME  the entry's name (default "Touhou 6")
 #   TH06_SETNAME    the core's name for MiSTer (default TH06; MiSTer keeps the pad's mapping and the core's settings
 #                   under it)
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 FAT=/media/fat
 MENU_DIR=${TH06_MENU_DIR:-$FAT/_Ports}
-NAME=${TH06_MENU_NAME:-Touhou 6 EoSD (test)}
+NAME=${TH06_MENU_NAME:-Touhou 6}
 SET=${TH06_SETNAME:-TH06}
 MGL=$MENU_DIR/$NAME.mgl
 CORE=${HERE#$FAT/}/core/TH06
