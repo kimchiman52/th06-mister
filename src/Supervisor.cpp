@@ -22,6 +22,7 @@
 #include <SDL2/SDL_joystick.h>
 #include <SDL2/SDL_timer.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 
@@ -52,6 +53,29 @@ ChainCallbackResult Supervisor::OnUpdate(Supervisor *s)
     //    }
     g_LastFrameInput = g_CurFrameInput;
     g_CurFrameInput = Controller::GetInput();
+    // Test hooks. Frames are this function's calls from the start.
+    //   TH06_KEYS="F:N:MASK[:P:D],...": buttons (Controller.hpp's TH_BUTTON_* bits, hex) held from frame F for N
+    //     frames; with P and D, held only the first D frames of every P (presses for menus and dialogue)
+    //   TH06_INPUTLOG=1: each change of the buttons the game reads, with the frame
+    static const char *keyScript = std::getenv("TH06_KEYS");
+    static const bool inputLog = std::getenv("TH06_INPUTLOG") != NULL;
+    static u32 hookFrame;
+    hookFrame++;
+    for (const char *k = keyScript; k != NULL && *k != '\0';)
+    {
+        unsigned f = 0, n = 0, mask = 0, period = 0, down = 0;
+        int got = std::sscanf(k, "%u:%u:%x:%u:%u", &f, &n, &mask, &period, &down);
+        if (got >= 3 && hookFrame >= f && hookFrame < f + n && (got < 5 || period == 0 || (hookFrame - f) % period < down))
+        {
+            g_CurFrameInput |= (u16)mask;
+        }
+        k = std::strchr(k, ',');
+        k = k != NULL ? k + 1 : NULL;
+    }
+    if (inputLog && g_CurFrameInput != g_LastFrameInput)
+    {
+        std::fprintf(stderr, "th06 input %u %04x\n", hookFrame, g_CurFrameInput);
+    }
     g_IsEigthFrameOfHeldInput = 0;
     if (g_LastFrameInput == g_CurFrameInput)
     {
@@ -713,6 +737,18 @@ ZunResult Supervisor::LoadConfig(const char *path)
         g_ControllerMapping = g_Supervisor.cfg.controllerMapping;
         free((void *)data);
     }
+#if !defined(_WIN32) && !defined(LIBASOUND_MIDI_SUPPORT) && !defined(COREAUDIO_MIDI_SUPPORT)
+    // A build without MIDI output (the MiSTer's) plays the WAVs whenever they are there, whatever the config says
+    if (g_Supervisor.cfg.musicMode == MIDI)
+    {
+        wavFile = FileSystem::FopenUTF8("bgm/th06_01.wav", "rb");
+        if (wavFile != NULL)
+        {
+            g_Supervisor.cfg.musicMode = WAV;
+            std::fclose(wavFile);
+        }
+    }
+#endif
     if (((this->cfg.opts >> GCOS_DONT_USE_VERTEX_BUF) & 1) != 0)
     {
         g_GameErrorContext.Log(TH_ERR_NO_VERTEX_BUFFER);

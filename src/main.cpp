@@ -1,6 +1,11 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_mouse.h>
+#include <csignal>
+#include <cstdlib>
 #include <cstdio>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "AnmManager.hpp"
 #include "Chain.hpp"
@@ -14,12 +19,32 @@
 #include "i18n.hpp"
 #include "utils.hpp"
 
+// mister: SIGUSR2 ends the game at once with 75, the status Pinedra's launcher takes as "its core went away": the
+//   MiSTer main program (mister/agpl, MiSTer_TH06) sends it before it loads another core, so the launcher loads
+//   nothing over the new core
+#ifndef _WIN32
+static void EndNow(int)
+{
+    _exit(75);
+}
+#endif
+
 int main(int argc, char *argv[])
 {
     (void)argc;
     (void)argv;
 
     i32 renderResult = 0;
+#ifndef _WIN32
+    std::signal(SIGUSR2, EndNow);
+    // TH06_END_ON_TERM (th06-mister.sh sets it): SIGTERM ends at once too. Pinedra's driver sends it when the core
+    // went away and gives the program 3 s; the game's own quit path (SDL_QUIT) took longer and was killed. Set
+    // before SDL_Init, which then leaves it alone
+    if (std::getenv("TH06_END_ON_TERM") != NULL)
+    {
+        std::signal(SIGTERM, EndNow);
+    }
+#endif
     //    MSG msg;
     //    i32 waste1, waste2, waste3, waste4, waste5, waste6;
 
@@ -86,6 +111,22 @@ restart:
             if (e.type == SDL_QUIT)
             {
                 goto stop;
+            }
+            // A pad that comes after the start (on the MiSTer, "MiSTer gamepad" may be listed only once the core's
+            // input bridge is up) is taken when none is open; the open one going away frees the slot.
+            if (e.type == SDL_CONTROLLERDEVICEADDED && g_Supervisor.gameController == NULL)
+            {
+                g_Supervisor.gameController = SDL_GameControllerOpen(e.cdevice.which);
+                std::fprintf(stderr, "th06: pad %s\n",
+                             g_Supervisor.gameController ? SDL_GameControllerName(g_Supervisor.gameController)
+                                                         : SDL_GetError());
+            }
+            else if (e.type == SDL_CONTROLLERDEVICEREMOVED && g_Supervisor.gameController != NULL &&
+                     SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_Supervisor.gameController)) ==
+                         e.cdevice.which)
+            {
+                SDL_GameControllerClose(g_Supervisor.gameController);
+                g_Supervisor.gameController = NULL;
             }
         }
 

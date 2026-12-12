@@ -36,8 +36,11 @@ ZunResult TextHelper::CreateTextBuffer()
     TTF_Init();
 
     // Primary font is MSゴシック, which is nonfree and has to be taken from a Windows install
-    // Fallback is Noto Sans Regular (JP) which is redistributable
+    // Then Noto Sans Mono CJK JP (face 5 of Noto Sans CJK's collection; monospaced with half-width Latin, as MS Gothic
+    //   is), then Noto Sans Regular (JP); both redistributable (OFL)
     if ((g_Font = TTF_OpenFont(TH_PRIMARY_FONT_FILENAME, 10), g_Font == NULL) &&
+        (std::printf("%s\n", TTF_GetError()), g_Font = TTF_OpenFontIndex(TH_CJK_FONT_FILENAME, 10, TH_CJK_FONT_FACE),
+         g_Font == NULL) &&
         (std::printf("%s\n", TTF_GetError()), g_Font = TTF_OpenFont(TH_FALLBACK_FONT_FILENAME, 10), g_Font == NULL))
     {
         std::printf("%s\n", TTF_GetError());
@@ -160,32 +163,33 @@ bool isUTF8Encoded(const char *string)
 #undef UTF8_2NDBYTE_PREFIX
 }
 
-void SurfaceOverwriteBlend(SDL_Surface *srcSurface, SDL_Surface *dstSurface, u32 x)
+void SurfaceOverwriteBlend(SDL_Surface *srcSurface, SDL_Surface *dstSurface, i32 x, i32 y)
 {
     // Source surface is A8R8G8B8
     // Dest surface is RGBA32
     // We want to overwrite dest unless source has alpha 0
+    // The source's top left goes to (x, y) of dest; what falls outside dest is left out
 
     SDL_LockSurface(srcSurface);
     SDL_LockSurface(dstSurface);
 
-    u32 *srcData = (u32 *)srcSurface->pixels;
     u8 *dstData = (u8 *)dstSurface->pixels;
 
-    for (int i = 0; i < srcSurface->h; i++)
+    for (int i = std::max(0, -y); i < srcSurface->h && y + i < dstSurface->h; i++)
     {
-        for (int j = 0; j < srcSurface->w; j++)
+        const u32 *srcData = (const u32 *)((const u8 *)srcSurface->pixels + i * srcSurface->pitch);
+        u8 *dstRow = dstData + (y + i) * dstSurface->pitch;
+
+        for (int j = std::max(0, -x); j < srcSurface->w && x + j < dstSurface->w; j++)
         {
             if ((srcData[j] & 0xFF00'0000) != 0)
             {
-                dstData[i * dstSurface->pitch + (x + j) * 4] = (srcData[j] >> 16) & 0xFF;
-                dstData[i * dstSurface->pitch + (x + j) * 4 + 1] = (srcData[j] >> 8) & 0xFF;
-                dstData[i * dstSurface->pitch + (x + j) * 4 + 2] = srcData[j] & 0xFF;
-                dstData[i * dstSurface->pitch + (x + j) * 4 + 3] = (srcData[j] >> 24) & 0xFF;
+                dstRow[(x + j) * 4] = (srcData[j] >> 16) & 0xFF;
+                dstRow[(x + j) * 4 + 1] = (srcData[j] >> 8) & 0xFF;
+                dstRow[(x + j) * 4 + 2] = srcData[j] & 0xFF;
+                dstRow[(x + j) * 4 + 3] = (srcData[j] >> 24) & 0xFF;
             }
         }
-
-        srcData += srcSurface->pitch / 4;
     }
 
     SDL_UnlockSurface(dstSurface);
@@ -214,6 +218,9 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
     }
 
     TTF_SetFontSize(g_Font, fontHeight * 2);
+    // The text's baseline where MS Gothic's is (its ascent is 0.86 of its size): a font with a taller ascent (Noto Sans
+    //   CJK's is 1.16) is drawn that much higher, else the copy below cuts off the bottom of its glyphs
+    const int baselineShift = std::max(0, TTF_FontAscent(g_Font) - (int)(fontHeight * 2 * 0.86f + 0.5f));
 
     finalCopySrc.x = 0;
     finalCopySrc.y = 0;
@@ -238,7 +245,7 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
         if (shadowText != NULL)
         {
             shadowRect.x = xPos * 2 + 3;
-            shadowRect.y = 2;
+            shadowRect.y = 2 - baselineShift;
             shadowRect.w = shadowText->w;
             shadowRect.h = shadowText->h;
 
@@ -260,11 +267,11 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
     if (regularText != NULL)
     {
         textRect.x = xPos * 2;
-        textRect.y = 0;
+        textRect.y = -baselineShift;
         textRect.w = regularText->w;
         textRect.h = regularText->h;
 
-        SurfaceOverwriteBlend(regularText, g_TextBufferSurface, xPos * 2);
+        SurfaceOverwriteBlend(regularText, g_TextBufferSurface, xPos * 2, -baselineShift);
 
         SDL_FreeSurface(regularText);
     }

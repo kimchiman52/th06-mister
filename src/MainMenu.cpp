@@ -23,6 +23,7 @@
 
 #include <SDL2/SDL_gamecontroller.h>
 #include <SDL2/SDL_timer.h>
+#include <cstdlib>
 #include <cstring>
 
 static const char *const g_ShortCharacterList[4] = {"ReimuA ", "ReimuB ", "MarisaA", "MarisaB"};
@@ -683,6 +684,26 @@ ChainCallbackResult MainMenu::OnUpdate(MainMenu *menu)
                 if (g_GameManager.difficulty < 4)
                 {
                     g_GameManager.currentStage = 0;
+                    // mister: test hooks. TH06_STAGE=N: a new game starts at stage N (1 to 6; 7 the Extra stage,
+                    //   which GameManager plays at Extra difficulty); TH06_DIFFICULTY=N: at difficulty N (0 Easy to
+                    //   3 Lunatic) whatever the menu chose
+                    const char *firstStage = std::getenv("TH06_STAGE");
+                    if (firstStage != NULL && std::atoi(firstStage) >= 1 && std::atoi(firstStage) <= 7)
+                    {
+                        g_GameManager.currentStage = std::atoi(firstStage) - 1;
+                    }
+                    // TH06_SHOTTYPE=N: 0 Reimu A, 1 Reimu B, 2 Marisa A, 3 Marisa B
+                    const char *shotType = std::getenv("TH06_SHOTTYPE");
+                    if (shotType != NULL && std::atoi(shotType) >= 0 && std::atoi(shotType) <= 3)
+                    {
+                        g_GameManager.character = std::atoi(shotType) / 2;
+                        g_GameManager.shotType = std::atoi(shotType) % 2;
+                    }
+                    const char *difficulty = std::getenv("TH06_DIFFICULTY");
+                    if (difficulty != NULL && std::atoi(difficulty) >= 0 && std::atoi(difficulty) <= 3)
+                    {
+                        g_GameManager.difficulty = (Difficulty)std::atoi(difficulty);
+                    }
                 }
                 else
                 {

@@ -1,5 +1,7 @@
 #include "Player.hpp"
 
+#include <cstdlib>
+
 #include <cmath>
 #include <cstring>
 
@@ -174,7 +176,12 @@ ChainCallbackResult Player::OnUpdate(Player *p)
              WAS_PRESSED(TH_BUTTON_BOMB) && p->bombInfo.calc != NULL)
     {
         g_GameManager.bombsUsed++;
-        g_GameManager.bombsRemaining--;
+        // mister: TH06_BOMBS=1 (a test hook): bombs never run out
+        static const bool endlessBombs = std::getenv("TH06_BOMBS") != NULL;
+        if (!endlessBombs)
+        {
+            g_GameManager.bombsRemaining--;
+        }
         g_Gui.flags.flag1 = 2;
         p->bombInfo.isInUse = 1;
         p->bombInfo.timer.SetCurrent(0);
@@ -1394,6 +1401,13 @@ void Player::ScoreGraze(const ZunVec3 *center) const
 void Player::Die()
 {
     int curLaserTimerIdx;
+
+    // TH06_INVINCIBLE=1 (a test hook): the player is never hit, so a scripted run plays every stage to its end
+    static const bool invincible = std::getenv("TH06_INVINCIBLE") != NULL;
+    if (invincible)
+    {
+        return;
+    }
 
     g_EnemyManager.spellcardInfo.isCapturing = 0;
     g_EffectManager.SpawnParticles(PARTICLE_EFFECT_UNK_12, &this->positionCenter, 1, COLOR_NEONBLUE);

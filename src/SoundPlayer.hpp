@@ -76,6 +76,10 @@ struct MusicStream
     u32 fadeoutProgress;
 };
 
+// mister: how often the sound thread found SDL's queue empty after it had started (each a gap in the sound);
+//   GameWindow's TH06_FRAMESTATS line prints it
+extern std::atomic<u32> g_AudioUnderruns;
+
 struct SoundPlayer
 {
     SoundPlayer();
@@ -100,6 +104,7 @@ struct SoundPlayer
     SoundData soundBuffers[128];
     std::mutex soundBufMutex;
     SDL_AudioDeviceID audioDev;
+    u32 deviceSamples; // mister: the device buffer SDL takes from the queue at a time, in sample frames
     std::thread backgroundMusicThreadHandle;
     std::atomic_bool terminateFlag;
     i32 soundBuffersToPlay[3];

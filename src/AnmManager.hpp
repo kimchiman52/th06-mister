@@ -441,6 +441,14 @@ struct AnmManager
     AnmRawEntry *anmFiles[128];
     u32 anmFilesSpriteIndexOffsets[128];
     SDL_Surface *surfaces[32];
+    // mister: textures kept for surfaces drawn to the back buffer (ApplySurfaceToColorBuffer)
+    struct SurfaceTexture
+    {
+        SDL_Surface *surface;
+        GfxTextureHandle handle;
+    };
+    SurfaceTexture surfaceTextures[32];
+    void ForgetSurfaceTexture(SDL_Surface *surface);
     //    SDL_Surface *surfacesBis[32];
     //    D3DXIMAGE_INFO surfaceSourceInfo[32];
     // GLuint currentTextureHandle;

@@ -1,5 +1,6 @@
 #include "GameWindow.hpp"
 #include "AnmManager.hpp"
+#include "Player.hpp"
 #include "GameErrorContext.hpp"
 #include "ScreenEffect.hpp"
 #include "SoundPlayer.hpp"
@@ -16,6 +17,7 @@
 
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_timer.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -36,6 +38,79 @@ static const struct
                         {"Fixed function GL(ES)", FixedFunctionGL::Init},
                         {"Software fallback (VERY SLOW)", Software::Init}};
 
+// mister: TH06_FRAMESTATS=N (a test hook): every N presented frames, one line on stderr with the frame rate and where
+//   the game thread's time went, in ms per frame: calc (the calc chain and sounds), draw (the draw chain and its
+//   vertex flush: the GL calls), present (the swap: waits when the driver is behind or vsync is on), and the frames
+//   whose work (calc + draw + present) took longer than a 60 Hz frame. Wall: the time between presents.
+static u32 s_StatsEvery = 0xFFFFFFFF;
+static u64 s_StatsCalc, s_StatsDraw, s_StatsPresent, s_StatsWorkMax, s_StatsFrameWork, s_StatsWallStart;
+static u32 s_StatsFrames, s_StatsSlow;
+static u64 s_BombWork, s_BombMax, s_BombCalc, s_BombDraw;
+static u32 s_BombFrames, s_BombSlow;
+static u64 s_FrameCalc, s_FrameDraw;
+static u64 StatsNow()
+{
+    return SDL_GetPerformanceCounter();
+}
+static double StatsMs(u64 t)
+{
+    return t * 1000.0 / (double)SDL_GetPerformanceFrequency();
+}
+static void StatsPresented(u64 presentTime)
+{
+    s_StatsPresent += presentTime;
+    s_StatsFrameWork += presentTime;
+    if (g_Player.bombInfo.isInUse)
+    {
+        // frames with a bomb going, apart as well (also counted in the totals)
+        s_BombFrames++;
+        s_BombWork += s_StatsFrameWork;
+        s_BombCalc += s_FrameCalc;
+        s_BombDraw += s_FrameDraw;
+        s_BombMax = std::max(s_BombMax, s_StatsFrameWork);
+        s_BombSlow += StatsMs(s_StatsFrameWork) > 1000.0 / 60.0;
+    }
+    s_FrameCalc = s_FrameDraw = 0;
+    if (s_StatsFrameWork > s_StatsWorkMax)
+    {
+        s_StatsWorkMax = s_StatsFrameWork;
+    }
+    if (StatsMs(s_StatsFrameWork) > 1000.0 / 60.0)
+    {
+        s_StatsSlow++;
+    }
+    s_StatsFrameWork = 0;
+    if (++s_StatsFrames < s_StatsEvery)
+    {
+        return;
+    }
+    const u64 now = StatsNow();
+    const double n = s_StatsFrames, wall = StatsMs(now - s_StatsWallStart);
+    std::fprintf(stderr,
+                 "th06 stats %u frames: %.2f fps, wall %.2f ms/frame, work %.2f ms/frame (calc %.2f, draw %.2f, "
+                 "present %.2f), max %.2f, %u over 16.7, sound gaps %u\n",
+                 s_StatsFrames, n * 1000.0 / wall, wall / n, StatsMs(s_StatsCalc + s_StatsDraw + s_StatsPresent) / n,
+                 StatsMs(s_StatsCalc) / n, StatsMs(s_StatsDraw) / n, StatsMs(s_StatsPresent) / n,
+                 StatsMs(s_StatsWorkMax), s_StatsSlow, g_AudioUnderruns.exchange(0));
+    std::fprintf(stderr, "th06 stats gl per frame: %.1f draws, %.0f vertices, %.1f binds, %.2f uploads (%.0f pixels)\n",
+                 g_GlCounts.draws / n, g_GlCounts.vertices / n, g_GlCounts.binds / n, g_GlCounts.uploads / n,
+                 g_GlCounts.uploadPixels / n);
+    g_GlCounts = GlCounts();
+    if (s_BombFrames)
+    {
+        std::fprintf(stderr,
+                     "th06 stats bomb frames %u of them: work %.2f ms/frame (calc %.2f, draw %.2f), max %.2f, %u over "
+                     "16.7\n",
+                     s_BombFrames, StatsMs(s_BombWork) / s_BombFrames, StatsMs(s_BombCalc) / s_BombFrames,
+                     StatsMs(s_BombDraw) / s_BombFrames, StatsMs(s_BombMax), s_BombSlow);
+    }
+    s_BombWork = s_BombMax = s_BombCalc = s_BombDraw = 0;
+    s_BombFrames = s_BombSlow = 0;
+    s_StatsCalc = s_StatsDraw = s_StatsPresent = s_StatsWorkMax = 0;
+    s_StatsFrames = s_StatsSlow = 0;
+    s_StatsWallStart = now;
+}
+
 RenderResult GameWindow::Render()
 {
     i32 res;
@@ -52,6 +127,7 @@ RenderResult GameWindow::Render()
     if (this->curFrame == 0)
     {
     RUN_CHAINS:
+        u64 statsT0 = StatsNow();
         if (g_Supervisor.cfg.frameskipConfig <= this->curFrame)
         {
             if (g_Supervisor.RedrawWholeFrame())
@@ -78,6 +154,9 @@ RenderResult GameWindow::Render()
         }
 
         g_AnmManager->FlushVertexBuffer();
+        u64 statsT1 = StatsNow();
+        s_StatsDraw += statsT1 - statsT0;
+        s_FrameDraw += statsT1 - statsT0;
         g_Supervisor.viewport.x = 0;
         g_Supervisor.viewport.y = 0;
         g_Supervisor.viewport.width = GAME_WINDOW_WIDTH;
@@ -86,6 +165,9 @@ RenderResult GameWindow::Render()
         g_Supervisor.viewport.Set();
         res = g_Chain.RunCalcChain();
         g_SoundPlayer.PlaySounds();
+        s_StatsCalc += StatsNow() - statsT1;
+        s_FrameCalc += StatsNow() - statsT1;
+        s_StatsFrameWork += StatsNow() - statsT0;
 
         if (res == 0)
         {
@@ -120,6 +202,12 @@ RenderResult GameWindow::Render()
                 if (g_Supervisor.cfg.frameskipConfig < this->curFrame)
                     goto I_HAVE_NO_CLUE_WHY_BUT_I_MUST_JUMP_HERE;
                 goto RUN_CHAINS;
+            }
+            // mister: the wait for the next frame's time sleeps instead of spinning through the main loop (that spin
+            //   took a whole CPU from the sound and the GPU driver's threads); woken a millisecond early
+            if (FRAME_TIME - delta > 2.0)
+            {
+                SDL_Delay((u32)(FRAME_TIME - delta) - 1);
             }
         }
     }
@@ -220,7 +308,9 @@ static void ShotIfAsked()
 
 void GameWindow::Present()
 {
+    u64 statsT0 = StatsNow();
     ShotIfAsked();
+    statsT0 = StatsNow(); // a test picture's read-back and save are not the game's time
     // In D3D, this was done after the present call, but SDL makes no guarantees
     // about the color buffer state immediately after a swap, so it has to be moved to be before it
     g_AnmManager->TakeScreenshotIfRequested();
@@ -230,6 +320,7 @@ void GameWindow::Present()
     }
 
     g_GfxBackend->SwapBuffers();
+    StatsPresented(StatsNow() - statsT0);
 
     return;
 }
@@ -237,6 +328,13 @@ void GameWindow::Present()
 void GameWindow::CreateGameWindow()
 {
     SDL_Init(SDL_INIT_GAMECONTROLLER);
+
+    const char *statsEvery = std::getenv("TH06_FRAMESTATS");
+    if (statsEvery != NULL && std::atoi(statsEvery) > 0)
+    {
+        s_StatsEvery = std::atoi(statsEvery);
+    }
+    s_StatsWallStart = StatsNow();
 
     const char *only = std::getenv("TH06_RENDERER");
     static const char *const onlyNames[] = {"webgl", "ff", "soft"};

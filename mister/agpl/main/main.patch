@@ -1,0 +1,552 @@
+diff --git a/fpga_io.cpp b/fpga_io.cpp
+index c291bb7..1cdfd5f 100644
+--- a/fpga_io.cpp
++++ b/fpga_io.cpp
+@@ -423,8 +423,11 @@ static int make_env(const char *name, const char *cfg)
+ 	return 0;
+ }
+ 
++void (*fpga_core_change_hook)(void) = nullptr;
++
+ int fpga_load_rbf(const char *name, const char *cfg, const char *xml)
+ {
++	if (fpga_core_change_hook) fpga_core_change_hook();
+ 	OsdDisable();
+ 	static char path[1024];
+ 	int ret = 0;
+diff --git a/fpga_io.h b/fpga_io.h
+index b912439..cfd37da 100644
+--- a/fpga_io.h
++++ b/fpga_io.h
+@@ -35,6 +35,8 @@ int fpga_get_fio_size();
+ int fpga_get_io_version();
+ 
+ int fpga_load_rbf(const char *name, const char *cfg = 0, const char *xml = 0);
++// called first by fpga_load_rbf, before the new core replaces this one, when set: a main program's own end of what runs
++extern void (*fpga_core_change_hook)(void);
+ 
+ void reboot(int cold);
+ void app_restart(const char *path, const char *xml = 0, const char *exe = 0);
+diff --git a/input.cpp b/input.cpp
+index 014f0d2..443afc7 100644
+--- a/input.cpp
++++ b/input.cpp
+@@ -2078,7 +2078,11 @@ static void joy_digital(int jnum, uint32_t mask, uint32_t code, char press, int
+ 		// on OSD exit and causes combinations to match when partial buttons are pressed.
+ 		if (!user_io_osd_is_visible()) osdbtn = 0;
+ 
+-		if (user_io_osd_is_visible() || (bnum == BTN_OSD))
++		if (input_btncheck_active && bnum != BTN_OSD)
++		{
++			set_key_state(num, code, press, mask);
++		}
++		else if (user_io_osd_is_visible() || (bnum == BTN_OSD))
+ 		{
+ 			mask &= ~JOY_BTN3;
+ 			if (press)
+@@ -3291,7 +3295,7 @@ static void input_cb(struct input_event *ev, struct input_absinfo *absinfo, int
+ 					if (osd_event == 2) joy_digital(input[dev].num, 0, 0, 0, BTN_OSD);
+ 				}
+ 
+-				if (user_io_osd_is_visible() || video_fb_state())
++				if ((user_io_osd_is_visible() && !input_btncheck_active) || video_fb_state())
+ 				{
+ 					if (ev->value <= 1)
+ 					{
+@@ -5082,6 +5086,18 @@ static void ffb_poll()
+ 	}
+ }
+ 
++int input_idle_wait_ms = 0;
++int input_btncheck_active = 0;
++int input_block_active = 0;
++int input_block_dropped = 0;
++static uint8_t input_block_held[NUMDEV][KEY_MAX / 8 + 1];   // the keys whose press the block dropped, per device
++
++// the pads' buttons as held now, the bits the core would get (build_joy_mask)
++void input_get_joy_mask_raw(uint32_t *masks, int n)
++{
++	for (int i = 0; i < n; i++) masks[i] = i < NUMPLAYERS ? build_joy_mask(i) : 0;
++}
++
+ int input_test(int getchar)
+ {
+ 	PROFILE_FUNCTION();
+@@ -5594,7 +5610,7 @@ int input_test(int getchar)
+ 
+ 	if (state == 2)
+ 	{
+-		int timeout = 0;
++		int timeout = input_idle_wait_ms;
+ 		if (is_menu() && video_fb_state()) timeout = 25;
+ 
+ 		while (1)
+@@ -5619,6 +5635,8 @@ int input_test(int getchar)
+ 
+ 			int return_value = poll(pool, NUMDEV + 3, timeout);
+ 			if (!return_value) break;
++			// the idle wait ends at the first event: the rest are taken as they are and the loop goes on
++			if (timeout == input_idle_wait_ms) timeout = 0;
+ 
+ 			if (return_value < 0)
+ 			{
+@@ -5650,6 +5668,24 @@ int input_test(int getchar)
+ 						memset(&ev, 0, sizeof(ev));
+ 						if (read(pool[i].fd, &ev, sizeof(ev)) == sizeof(ev))
+ 						{
++							// a main program's block: presses and axes dropped as read, and later the release of a
++							// press it dropped (Main opens the OSD at F12's release), whenever it comes
++							if (ev.type == EV_KEY && ev.code <= KEY_MAX)
++							{
++								uint8_t *held = &input_block_held[i][ev.code / 8], bit = 1 << (ev.code % 8);
++								if (input_block_active && ev.value)
++								{
++									if (ev.value == 1) input_block_dropped++;
++									*held |= bit;
++									continue;
++								}
++								if (*held & bit)
++								{
++									*held &= ev.value == 2 ? 0xff : ~bit;   // a new press (a release missed): its own
++									if (ev.value != 1) continue;
++								}
++							}
++							else if (input_block_active && ev.type == EV_ABS) continue;
+ 							if (getchar)
+ 							{
+ 								if (ev.type == EV_KEY && ev.value >= 1)
+@@ -6381,7 +6417,7 @@ int input_poll(int getchar)
+ 		autofire_mask[i] = build_autofire_mask(i);
+ 	}
+ 
+-	if (grabbed)
++	if (grabbed && !input_btncheck_active)
+ 	{
+ 		for (int i = 0; i < NUMPLAYERS; i++) {
+ 			joy_mask[i] = joy_mask[i] | autofire_mask[i];
+@@ -6400,7 +6436,7 @@ int input_poll(int getchar)
+ 		{
+ 			if(joy_mask[i]) user_io_digital_joystick(i, 0, 1);
+ 		}
+-		memset(key_states, 0, sizeof(key_states));
++		if (!input_btncheck_active) memset(key_states, 0, sizeof(key_states));
+ 	}
+ 
+ 	if (mouse_req)
+diff --git a/input.h b/input.h
+index 408be84..268a14c 100644
+--- a/input.h
++++ b/input.h
+@@ -197,6 +197,20 @@ int input_has_lightgun();
+ void input_lightgun_save(int idx, int32_t *cal);
+ 
+ void input_switch(int grab);
++
++// the longest input_poll waits for an event when none has come (0: it never waits, as upstream outside the menu)
++extern int input_idle_wait_ms;
++
++// a main program's button check: while set the pads' buttons are only counted (input_get_joy_mask_raw), they neither
++// move the OSD nor reach the core
++extern int input_btncheck_active;
++void input_get_joy_mask_raw(uint32_t *masks, int n);
++
++// a main program's block (while its game loads): every key and button press and every axis move of the input devices
++// dropped as it is read, before the OSD, "Define buttons" or the core see it, and so is the release of each press it
++// dropped, also after the block
++extern int input_block_active;
++extern int input_block_dropped;   // the presses it dropped, counted
+ int input_state();
+ void input_uinp_destroy();
+ 
+diff --git a/joymapping.cpp b/joymapping.cpp
+index 0084cca..42a8715 100644
+--- a/joymapping.cpp
++++ b/joymapping.cpp
+@@ -1030,6 +1030,8 @@ void advance_map_button()
+ 	prepare_mapping_trigger_capture();
+ }
+ 
++uint32_t map_core_button_repeat = 0;
++
+ static int map_core_button_code(int dev, int code)
+ {
+ 	if (!mapping || is_menu() || mapping_type > 1 || mapping_dev != dev || mapping_button < 0 || mapping_button >= mapping_count)
+@@ -1052,7 +1054,7 @@ static int map_core_button_code(int dev, int code)
+ 		if (!mapping_set && (input[dev].map[i] & 0xFFFF) == mapped_code) found = 1;
+ 	}
+ 
+-	if (!found)
++	if (!found || (mapping_button < 32 && (map_core_button_repeat >> mapping_button & 1)))
+ 	{
+ 		if (mapping_set) input[dev].map[mapping_button] = (input[dev].map[mapping_button] & 0xFFFF) | (mapped_code << 16);
+ 		else input[dev].map[mapping_button] = (input[dev].map[mapping_button] & 0xFFFF0000) | mapped_code;
+diff --git a/joymapping.h b/joymapping.h
+index c23a742..8aed365 100644
+--- a/joymapping.h
++++ b/joymapping.h
+@@ -213,6 +213,10 @@ void clear_mapping_osd_hold_capture();
+ void invalidate_map_setting();
+ void advance_map_button();
+ int map_hold_action_for_key(int dev, uint16_t code);
++// the core's entries in "Define buttons" (bit n: mapping_button n, the four directions first) that may also take a
++// button an earlier entry has (a press sets every core bit mapped to it: input.cpp's joystick loop); the others, and
++// all when 0, take each button once per pass, as upstream
++extern uint32_t map_core_button_repeat;
+ int map_osd_hold_poll();
+ int map_confirm_event(int dev, const struct input_event *ev, bool menu_event);
+ void map_advanced_key(struct input_event *ev, int dev, int map_skip);
+diff --git a/menu.cpp b/menu.cpp
+index a97e9e7..7b7ab47 100644
+--- a/menu.cpp
++++ b/menu.cpp
+@@ -194,6 +194,10 @@ enum MENU
+ 	MENU_ARCADE_DIP1,
+ 	MENU_ARCADE_DIP2,
+ 
++	// the main program's own pages (menu_extra)
++	MENU_EXTRA1,
++	MENU_EXTRA2,
++
+ 	// Minimig
+ 	MENU_MINIMIG_MAIN1,
+ 	MENU_MINIMIG_MAIN2,
+@@ -268,6 +272,51 @@ static uint32_t parentstate;
+ static uint32_t menusub = 0;
+ static uint32_t menusub_last = 0; //for when we allocate it dynamically and need to know last row
+ static uint64_t menumask = 0; // Used to determine which rows are selectable...
++menu_extra_t menu_extra[MENU_EXTRA_MAX] = {};
++static int extra_entry[MENU_EXTRA_MAX] = { -1, -1, -1, -1, -1, -1, -1, -1 }; // each page's line among the core page's choices, -1 none
++static int extra_open;         // the page open (menu_extra's index)
++static int extra_rows[32];     // the page's choices' lines
++static uint32_t extra_sub_raw; // the core page's choice as drawn, while the core's own code takes it without ours
++
++// the page whose line is the core page's choice sub, or -1
++static int extra_at(uint32_t sub)
++{
++	for (int i = 0; i < MENU_EXTRA_MAX; i++) if (extra_entry[i] >= 0 && sub == (uint32_t)extra_entry[i]) return i;
++	return -1;
++}
++
++// the core page's choice sub as the core's own lines count it: our lines drawn above it taken out
++static uint32_t extra_core_sub(uint32_t sub)
++{
++	uint32_t n = 0;
++	for (int i = 0; i < MENU_EXTRA_MAX; i++) n += extra_entry[i] >= 0 && (uint32_t)extra_entry[i] < sub;
++	return sub - n;
++}
++
++static void MenuWrite(unsigned char n, const char *s, unsigned char invert, unsigned char stipple, int arrow);
++
++// our lines of one place (and, for MENU_PLACE_AFTER, of one core page line: after, NULL for those with none or with
++// no such line on the core's page, found = 0) written from line *entry on, as choices
++static void extra_write(int place, const char *after, int *entry, uint32_t *selentry)
++{
++	for (int i = 0; i < MENU_EXTRA_MAX; i++)
++	{
++		menu_extra_t &x = menu_extra[i];
++		if (!x.label || x.place != place || extra_entry[i] >= 0) continue;
++		if (after && (!x.after || strcmp(x.after, after))) continue;
++		extra_entry[i] = *selentry;
++		MenuWrite((*entry)++, x.label, menusub == *selentry, 0, 0);
++		menumask = (menumask << 1) | 1;
++		(*selentry)++;
++	}
++}
++
++// any of our lines of a place not yet written
++static int extra_left(int place)
++{
++	for (int i = 0; i < MENU_EXTRA_MAX; i++) if (menu_extra[i].label && menu_extra[i].place == place && extra_entry[i] < 0) return 1;
++	return 0;
++}
+ static uint32_t menu_timer = 0;
+ static uint32_t menu_save_timer = 0;
+ static uint32_t load_addr = 0;
+@@ -2216,6 +2265,11 @@ void HandleUI(void)
+ 
+ 			int last_space = 0;
+ 
++			// the main program's own lines first (MENU_PLACE_TOP), before the core's
++			for (int i = 0; i < MENU_EXTRA_MAX; i++) extra_entry[i] = -1;
++			if (!page) extra_write(MENU_PLACE_TOP, nullptr, &entry, &selentry);
++			int top_lines = entry;
++
+ 			// add options as requested by core
+ 			int i = 2;
+ 			do
+@@ -2309,6 +2363,14 @@ void HandleUI(void)
+ 							menumask = (menumask << 1) | 1;
+ 							entry++;
+ 							selentry++;
++
++							// the main program's lines that follow this page line (menu_extra_t after)
++							if (!page)
++							{
++								char name[64];
++								substrcpy(name, p, 1);
++								extra_write(MENU_PLACE_AFTER, name, &entry, &selentry);
++							}
+ 						}
+ 
+ 						// check for 'F'ile or 'S'D image strings
+@@ -2498,7 +2560,30 @@ void HandleUI(void)
+ 				}
+ 			} while (p);
+ 
+-			if (!entry) break;
++			if (entry == top_lines)
++			{
++				entry = 0;   // the core has no lines of its own: as upstream, no page
++				break;
++			}
++
++			// the main program's other lines (MENU_PLACE_AFTER not written after a page line of the core's): after the
++			// core's lines, after one empty line; then the bottom ones (MENU_PLACE_BOTTOM) on the lines right above
++			// exit, empty lines between
++			if (!page && extra_left(MENU_PLACE_AFTER))
++			{
++				if (!last_space) MenuWrite(entry++, "", 0, 0);
++				last_space = 1;
++				extra_write(MENU_PLACE_AFTER, nullptr, &entry, &selentry);
++			}
++			if (!page && extra_left(MENU_PLACE_BOTTOM))
++			{
++				int bottoms = 0;
++				for (int i = 0; i < MENU_EXTRA_MAX; i++) bottoms += menu_extra[i].label && menu_extra[i].place == MENU_PLACE_BOTTOM;
++				int gap = entry < OsdGetSize() - 1 - bottoms;
++				for (; entry < OsdGetSize() - 1 - bottoms; entry++) MenuWrite(entry, "", 0, 0);
++				if (!gap) MenuWrite(entry++, "", 0, 0);
++				extra_write(MENU_PLACE_BOTTOM, nullptr, &entry, &selentry);
++			}
+ 
+ 			for (; entry < OsdGetSize() - 1; entry++) MenuWrite(entry, "", 0, 0);
+ 
+@@ -2610,6 +2695,16 @@ void HandleUI(void)
+ 				page = 0;
+ 			}
+ 		}
++		else if (select && !page && extra_at(menusub) >= 0 && mgl->done)
++		{
++			extra_open = extra_at(menusub);
++			if (menu_extra[extra_open].act(-1, MENU_KEY_OPEN) == MENU_EXTRA_CLOSE) menustate = MENU_NONE1;
++			else
++			{
++				menustate = MENU_EXTRA1;
++				menusub = 0;
++			}
++		}
+ 		else if (select || recent || minus || plus || !mgl->done)
+ 		{
+ 			if (!mgl->done)
+@@ -2633,6 +2728,13 @@ void HandleUI(void)
+ 			}
+ 			else
+ 			{
++				// the core's own code counts its own lines only: our lines above the choice taken out, and put
++				// back after it unless it went into a sub-page (its parent line kept as drawn)
++				const int page_was = page;
++				extra_sub_raw = menusub;
++				menusub = extra_core_sub(menusub);
++				const uint32_t sub_core = menusub;
++				{
+ 				static char ext[256];
+ 				int h = 0, d = 0, inpage = !page;
+ 				uint32_t entry = 0;
+@@ -2805,7 +2907,7 @@ void HandleUI(void)
+ 						{
+ 							page = p[1] - '0';
+ 							if (page < 1 || page > 9) page = 0;
+-							menusub_parent = menusub;
++							menusub_parent = extra_sub_raw;   // the line as drawn, our lines above it counted
+ 							substrcpy(title, p, 1);
+ 							menustate = MENU_GENERIC_MAIN1;
+ 							menusub = 0;
+@@ -2917,6 +3019,8 @@ void HandleUI(void)
+ 						menusub = 0;
+ 					}
+ 				}
++				}
++				if (page == page_was && menusub == sub_core) menusub = extra_sub_raw;
+ 			}
+ 		}
+ 		else if (right && !page)
+@@ -3799,6 +3903,79 @@ void HandleUI(void)
+ 		break;
+ 
+ 
++	case MENU_EXTRA1:
++	{
++		helptext_idx = 0;
++		OsdSetTitle(menu_extra[extra_open].title);
++		menustate = MENU_EXTRA2;
++		parentstate = MENU_EXTRA1;
++		char line[32][64] = {};
++		uint32_t pick = 0;
++		int max = OsdGetSize() - 1;
++		int n = menu_extra[extra_open].rows(line, max > 32 ? 32 : max, &pick);
++		uint32_t picks = 0;
++		for (int i = 0; i < n; i++) picks += pick >> i & 1;
++		if (menusub > picks) menusub = picks;
++		while (1)
++		{
++			uint32_t selentry = 0;
++			int entry = 0;
++			if (!menusub) firstmenu = 0;
++			adjvisible = 0;
++			menumask = 0;
++			for (; entry < n; entry++)
++			{
++				int can = pick >> entry & 1;
++				MenuWrite(entry, line[entry], can && menusub == selentry, 0);
++				if (can)
++				{
++					extra_rows[selentry++] = entry;
++					menumask = (menumask << 1) | 1;
++				}
++			}
++			for (; entry < OsdGetSize() - 1; entry++) MenuWrite(entry, "", 0, 0);
++			MenuWrite(entry, STD_BACK, menusub == selentry, 0, 0);
++			menusub_last = selentry;
++			menumask = (menumask << 1) | 1;
++			if (!adjvisible) break;
++			firstmenu += adjvisible;
++		}
++	}
++	break;
++
++	case MENU_EXTRA2:
++	{
++		int r = MENU_EXTRA_STAY;
++		saved_menustate = MENU_GENERIC_MAIN1;   // a pad's Cancel (KEY_BACK) is back, as on the core's own sub-pages
++		if (menu) menustate = MENU_NONE1;
++		else if (back || (select && menusub == menusub_last))
++		{
++			if (menu_extra[extra_open].act(-1, MENU_KEY_BACK) == MENU_EXTRA_DRAW)
++			{
++				menustate = MENU_EXTRA1;
++				menusub = 0;
++			}
++			else
++			{
++				menustate = MENU_GENERIC_MAIN1;
++				menusub = extra_entry[extra_open] >= 0 ? extra_entry[extra_open] : 0;
++			}
++		}
++		else if (select || left || right || minus || plus)
++		{
++			int key = select ? MENU_KEY_SELECT : (left || minus) ? MENU_KEY_LEFT : MENU_KEY_RIGHT;
++			r = menu_extra[extra_open].act(extra_rows[menusub], key);
++		}
++		if (menustate == MENU_EXTRA2 && menu_extra[extra_open].changed && menu_extra[extra_open].changed()) r = MENU_EXTRA_DRAW;
++		if (r == MENU_EXTRA_DRAW) menustate = MENU_EXTRA1;
++		if (r == MENU_EXTRA_PAGE)
++		{
++			menustate = MENU_EXTRA1;
++			menusub = 0;
++		}
++	}
++	break;
++
+ 	case MENU_ARCADE_DIP1:
+ 		helptext_idx = 0;
+ 		menumask = 0;
+diff --git a/menu.h b/menu.h
+index e478f1d..8f8ca79 100644
+--- a/menu.h
++++ b/menu.h
+@@ -6,6 +6,33 @@
+ void SelectFile(const char* path, const char* pFileExt, int Options, unsigned char MenuSelect, unsigned char MenuCancel, int recent_idx = -1);
+ 
+ void HandleUI(void);
++
++// Pages of the main program's own (up to MENU_EXTRA_MAX), each reached by a line (label; NULL: none) on the core's
++// page, in their order within each place (place, after).
++// rows fills up to max lines of up to 63 bytes (29 characters shown) and returns how many; *pick has a bit per line that can be chosen.
++// act is called with a chosen line and MENU_KEY_* (select, or left / right to change its value) and returns
++// MENU_EXTRA_DRAW to have the page drawn again, MENU_EXTRA_PAGE to have it drawn anew from its first line (a page
++// of its own put in its place), else MENU_EXTRA_STAY. It is also called with row -1: MENU_KEY_OPEN as
++// the page is opened from the core's page (MENU_EXTRA_CLOSE there: no page, the line was an action, the OSD closes),
++// MENU_KEY_BACK at back (or its Back line), where MENU_EXTRA_DRAW keeps the
++// page open (drawn again: a page of its own went back to its first) and MENU_EXTRA_STAY goes back to the core's page.
++// place: MENU_PLACE_AFTER (0) the line follows the core's own lines, after one empty line, or, with after set, right
++// after the core's page line of that name ("Video": its sub-page's line) when the core has one; MENU_PLACE_TOP the
++// core page's first lines, before the core's own; MENU_PLACE_BOTTOM the last lines before exit, after empty lines.
++// (After gibletto's menu_extra in his MiSTer main programs for MvC2 and CvS2, AGPL 3.0.)
++enum { MENU_KEY_SELECT, MENU_KEY_LEFT, MENU_KEY_RIGHT, MENU_KEY_OPEN, MENU_KEY_BACK };
++enum { MENU_EXTRA_STAY, MENU_EXTRA_DRAW, MENU_EXTRA_PAGE, MENU_EXTRA_CLOSE, MENU_EXTRA_MAX = 8 };
++enum { MENU_PLACE_AFTER, MENU_PLACE_TOP, MENU_PLACE_BOTTOM };
++struct menu_extra_t
++{
++	const char *label, *title;
++	int (*rows)(char (*line)[64], int max, uint32_t *pick);
++	int (*act)(int row, int key);
++	int (*changed)(void);   // optional: a page drawn live: called each turn, nonzero draws it again
++	int place;
++	const char *after;      // MENU_PLACE_AFTER: the core page line it follows (its name), or NULL
++};
++extern menu_extra_t menu_extra[MENU_EXTRA_MAX];
+ void menu_key_set(unsigned int c);
+ void menu_process_save();
+ void PrintDirectory(int expand = 0);
+diff --git a/osd.cpp b/osd.cpp
+index 636b614..cbba1ff 100644
+--- a/osd.cpp
++++ b/osd.cpp
+@@ -76,6 +76,12 @@ struct star
+ struct star stars[64];
+ static uint8_t osdbuf[256 * 32];
+ static int  osdbufpos = 0;
++
++// the OSD's lines as last written (256 columns of 8 pixels a line, bit 0 on top), for a main program's picture of it
++const uint8_t *OsdBuffer()
++{
++	return osdbuf;
++}
+ static int  osdset = 0;
+ 
+ char framebuffer[16][256];
+diff --git a/osd.h b/osd.h
+index 9845e9c..c104128 100644
+--- a/osd.h
++++ b/osd.h
+@@ -39,6 +39,8 @@ void OsdCoreNameSet(const char* str);
+ char* OsdCoreNameGet();
+ void OsdSetSize(int n);
+ int OsdGetSize();
++// the OSD's lines as last written: OsdGetSize() lines of 256 bytes, each a column of 8 pixels (bit 0 on top)
++const uint8_t *OsdBuffer();
+ int OsdGetRotation(bool scaled);
+ 
+ #define OsdIsBig (OsdGetSize()>8)
+diff --git a/scheduler.cpp b/scheduler.cpp
+index d52bd41..1e780de 100644
+--- a/scheduler.cpp
++++ b/scheduler.cpp
+@@ -14,6 +14,7 @@ static cothread_t co_scheduler = nullptr;
+ static cothread_t co_poll = nullptr;
+ static cothread_t co_ui = nullptr;
+ static cothread_t co_last = nullptr;
++void (*scheduler_ui_hook)(void) = nullptr;
+ 
+ static void scheduler_wait_fpga_ready(void)
+ {
+@@ -49,6 +50,7 @@ static void scheduler_co_ui(void)
+ 			SPIKE_SCOPE("co_ui", 1000);
+ 			HandleUI();
+ 			OsdUpdate();
++			if (scheduler_ui_hook) scheduler_ui_hook();
+ 		}
+ 
+ 		scheduler_yield();
+diff --git a/scheduler.h b/scheduler.h
+index aeb0c05..ab2fd3b 100644
+--- a/scheduler.h
++++ b/scheduler.h
+@@ -7,4 +7,7 @@ void scheduler_init(void);
+ void scheduler_run(void);
+ void scheduler_yield(void);
+ 
++// called after each turn of the OSD's loop (HandleUI, OsdUpdate) when set: a main program's own work
++extern void (*scheduler_ui_hook)(void);
++
+ #endif

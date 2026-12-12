@@ -1,4 +1,6 @@
 #include "GameManager.hpp"
+
+#include <cstdlib>
 #include "AsciiManager.hpp"
 #include "BulletManager.hpp"
 #include "ChainPriorities.hpp"
@@ -296,6 +298,11 @@ ZunResult GameManager::AddedCallback(GameManager *mgr)
         mgr->nextScoreIncrement = 0;
         mgr->highScore = 100000;
         mgr->currentPower = 0;
+        // mister: TH06_POWER=N (a test hook): a new game starts with that power (128 full)
+        if (std::getenv("TH06_POWER") != NULL)
+        {
+            mgr->currentPower = std::atoi(std::getenv("TH06_POWER"));
+        }
         mgr->numRetries = 0;
         if (6 <= mgr->currentStage)
         {

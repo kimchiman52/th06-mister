@@ -1,5 +1,15 @@
 #pragma once
 
+#include "inttypes.hpp"
+
+// mister: GL work counted for TH06_FRAMESTATS
+struct GlCounts
+{
+    u32 draws, vertices, binds, uploads;
+    u64 uploadPixels;
+};
+extern GlCounts g_GlCounts;
+
 #include "GLFunc.hpp"
 #include "GfxInterface.hpp"
 #include <SDL2/SDL.h>
