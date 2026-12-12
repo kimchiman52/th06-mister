@@ -7,7 +7,8 @@
 //          Oracle: the values chosen here and the start script's reader.
 //   end    game_end on the real game (TH06 = the host build of th06, started offscreen, the DATs and the font from TH06_DATA): it ends with status 75 (its
 //          SIGUSR2 handler, src/main.cpp EndNow) within 300 ms; a copy of the game at another path is left running.
-//   btn    btncheck_render's lines for stated bits against lines written out here by hand.
+//   btn    btncheck_render's lines for stated bits and the shipped button names against lines written out here by
+//          hand: only the game's buttons (a '-' name left off), no line for X, Y or Select.
 // Licence: GNU AGPL 3.0 (mister/agpl/LICENSE).
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,19 +106,20 @@ static void test_end()
 }
 
 #define I "\x0c"
+// the shipped names (th06_main.cpp kButtons, copied here): A shot, B bomb, L focus, R skip, Start pause, the rest "-"
 static void test_btn()
 {
 	char line[BTNCHECK_LINES][64] = {};
-	// up, shot and pause held
-	int n = btncheck_render(0x08 | 0x10 | 0x800, line);
+	// up, shot (A, bit 0x10) and pause (Start, bit 0x800) held; X (0x40) and Select (0x400) held too: not on the page
+	int n = btncheck_render(0x08 | 0x10 | 0x800 | 0x40 | 0x400, "Shot,Bomb,-,-,Focus,Skip,-,Pause,-,-,-,-", line);
 	const char *want[BTNCHECK_LINES] = {
 		" ",
 		"    " I "Up" I "         " I "Shot" I "   Bomb",
 		" Left Right",
 		"   Down        Focus  Skip",
 		" ",
-		"               " I "Pause" I "  Select",
-		"               X      Y",
+		"               " I "Pause" I,
+		" ",
 		" ",
 		" ",
 		" Press Menu to close",
