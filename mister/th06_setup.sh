@@ -6,7 +6,7 @@
 #   紅魔郷*.DAT, bgm/*.wav            the game's 1.02h files (the player's own)
 #   NotoSansCJK-Regular.ttc         the font (OFL, fonts/LICENSE-NotoSansCJK.txt)
 #   lib/                            Pinedra's runtime: libGL.so.1 (the driver), libSDL2-2.0.so.0, libSDL2_image-2.0.so.0
-#   core/TH06.rbf                   a copy of the Pinedra core the driver goes with
+#   core/TH06_<date>.rbf            a copy of the Pinedra core the driver goes with
 #   launcher.sh                     the SDK's daemon, standalone/launcher.sh, unchanged: at each core load
 #                                   (/tmp/CORENAME) it starts the program launcher.txt names for that name; status 0 ->
 #                                   MiSTer's menu, 75 -> nothing (another core was loaded); its log, with the game's
@@ -44,7 +44,7 @@ if [ "${1:-}" = --off ]; then
 fi
 case $HERE in "$FAT"/*) ;; *) echo "$HERE is not below $FAT"; exit 1 ;; esac
 case $HERE in *' '*) echo "$HERE has a space"; exit 1 ;; esac
-[ -f "$FAT/$CORE.rbf" ] || { echo "no core $FAT/$CORE.rbf (a copy of the SDK's Pinedra core)"; exit 1; }
+ls "$FAT/$CORE".rbf "$FAT/$CORE"_*.rbf > /dev/null 2>&1 || { echo "no core $FAT/$CORE[_YYYYMMDD].rbf (a copy of the SDK's Pinedra core)"; exit 1; }
 [ -f "$HERE/launcher.sh" ] || { echo "no $HERE/launcher.sh (the SDK's standalone/launcher.sh)"; exit 1; }
 [ -f "$HERE/th06-mister.sh" ] && [ -f "$HERE/th06" ] || { echo "no th06 / th06-mister.sh in $HERE"; exit 1; }
 chmod +x "$HERE/launcher.sh" "$HERE/th06-mister.sh" "$HERE/th06"
