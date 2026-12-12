@@ -52,6 +52,7 @@ struct Gl
     G(glVertex2f);
     G(glDepthMask);
     G(glGetIntegerv);
+    G(glColorMask);
 };
 #undef F
 #undef G
@@ -91,7 +92,7 @@ void Tate::BeginFrame()
     if (mode < 0)
     {
         const char *m = std::getenv("TH06_TATE");
-        mode = m == NULL ? 0 : (m[0] == 'A' ? 'A' : m[0] == 'F' ? 'F' : 'B');
+        mode = m == NULL ? 0 : (m[0] == 'A' ? 'A' : m[0] == 'F' ? 'F' : m[0] == 'N' ? 'N' : m[0] == 'D' ? 0 : 'B');
         flip = std::getenv("TH06_TATE_FLIP") != NULL;
         abPeriod = std::getenv("TH06_TATE_AB") ? std::atoi(std::getenv("TH06_TATE_AB")) : 0;
         if (mode == 0)
@@ -159,9 +160,26 @@ void Tate::Compose()
     gl->glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
     gl->glColor4f(1, 1, 1, 1);
     gl->glBindTexture(GL_TEXTURE_2D, tex);
+    static const bool clearFirst = std::getenv("TH06_TATE_CLEAR") != NULL; // cost test: the window cleared first
+    if (clearFirst)
+    {
+        gl->glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        gl->glClearColor(0, 0, 0, 1);
+        gl->glClear(GL_COLOR_BUFFER_BIT);
+    }
     gl->glBegin(GL_QUADS);
+    if (mode == 'N')
+    {
+        // cost test: the picture copied to the window 1:1, not turned (the price of the extra pass alone)
+        gl->glTexCoord2f(0, 0); gl->glVertex2f(0, 0);
+        gl->glTexCoord2f(1, 0); gl->glVertex2f(640, 0);
+        gl->glTexCoord2f(1, 1); gl->glVertex2f(640, 480);
+        gl->glTexCoord2f(0, 1); gl->glVertex2f(0, 480);
+    }
     bool playing = g_Supervisor.curState == SUPERVISOR_STATE_GAMEMANAGER;
-    if (mode == 'F' || !playing)
+    if (mode == 'N')
+        ;
+    else if (mode == 'F' || !playing)
     {
         // menus, title, results: the whole frame turned, 480x360 in the portrait's middle
         gl->glEnd();

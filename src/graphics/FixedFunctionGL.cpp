@@ -227,8 +227,31 @@ void FixedFunctionGL::SetTextureFactor(ZunColor factor)
     g_glFuncTable.glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, tfactorColor);
 }
 
+// tate cost test (lane th06Tate): TH06_TATE=D draws the game turned 90 degrees directly, with the playfield 1.25x
+// (layout B's place), by turning the projection and moving the viewport; the HUD is not rearranged
+static bool TateDirect()
+{
+    static int on = -1;
+    if (on < 0)
+        on = std::getenv("TH06_TATE") != NULL && std::getenv("TH06_TATE")[0] == 'D';
+    return on;
+}
+static GLint s_UserViewport[4];
+
 void FixedFunctionGL::SetTransformMatrix(TransformMatrix type, const ZunMatrix &matrix)
 {
+    if (TateDirect() && type == MATRIX_PROJECTION)
+    {
+        ZunMatrix r = matrix;
+        for (int c = 0; c < 4; c++)
+        {
+            r.m[c][0] = -matrix.m[c][1];
+            r.m[c][1] = matrix.m[c][0];
+        }
+        g_glFuncTable.glMatrixMode(GL_PROJECTION);
+        g_glFuncTable.glLoadMatrixf((const GLfloat *)&r);
+        return;
+    }
     // This is not going to work for modelview
     GLenum matrixEnum[4] = {GL_MODELVIEW, GL_MODELVIEW, GL_PROJECTION, GL_TEXTURE};
 
@@ -268,11 +291,25 @@ void FixedFunctionGL::SetBlendMode(BlendMode mode)
 
 void FixedFunctionGL::SetViewport(i32 x, i32 y, i32 width, i32 height)
 {
+    if (TateDirect())
+    {
+        s_UserViewport[0] = x, s_UserViewport[1] = y, s_UserViewport[2] = width, s_UserViewport[3] = height;
+        float gx0 = x, gy0 = 480.0f - (y + height);
+        float px0 = (gx0 - 32.0f) * 1.25f, py0 = (gy0 - 16.0f) * 1.25f + 24.0f;
+        g_glFuncTable.glViewport((GLint)py0, (GLint)px0, (GLsizei)(height * 1.25f), (GLsizei)(width * 1.25f));
+        return;
+    }
     g_glFuncTable.glViewport(x, y, width, height);
 }
 
 void FixedFunctionGL::GetViewport(u32 *viewport)
 {
+    if (TateDirect())
+    {
+        for (int i = 0; i < 4; i++)
+            viewport[i] = s_UserViewport[i];
+        return;
+    }
     g_glFuncTable.glGetIntegerv(GL_VIEWPORT, (GLint *)viewport);
 }
 
