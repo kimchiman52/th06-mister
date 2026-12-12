@@ -5,7 +5,7 @@
 //   the core page's lines: Button check first, then the core's own lines (Pinedra's: its Video page), "Game settings"
 //     right after the core's Video line, and "Restart" on the last line above exit, which loads the core again as it
 //     was: the game starts anew;
-//   Game settings: vsync on or off, and the screen (normal, or turned right or left for a monitor on its side: the
+//   Game settings: vsync on or off, and the orientation (normal, ccw or cw: turned left or right for a monitor on its side: the
 //     game's tate layout), written to th06-mister.cfg beside this program, which the start script (th06-mister.sh)
 //     reads as the game starts: they apply at the next start (Restart);
 //   the lines on a 15 kHz CRT: the Pinedra core's own OSD option "15 kHz lines" (its status bits [4:3]: 0 Auto,
@@ -157,7 +157,8 @@ void put_line(char *line, const char *left, const char *right)
 enum { ROW_VSYNC, ROW_SCREEN };
 
 // the screen key's values, in the order the row steps through them, and what the row shows
-const char *const kScreens[][2] = { { "normal", "normal" }, { "right", "turned right" }, { "left", "turned left" } };
+// the row "Orientation": normal, ccw (turned left), cw (turned right); the file keeps its values (screen = left / right)
+const char *const kScreens[][2] = { { "normal", "normal" }, { "left", "ccw" }, { "right", "cw" } };
 
 int screen_now()
 {
@@ -170,7 +171,7 @@ int settings_rows(char (*line)[64], int max, uint32_t *pick)
 {
 	int n = 0;
 	put_line(line[n++], "Vsync:", cfg_is("vsync", "on") ? "on" : "off");
-	put_line(line[n++], "Screen:", kScreens[screen_now()][1]);
+	put_line(line[n++], "Orientation:", kScreens[screen_now()][1]);
 	*pick = 1u << ROW_VSYNC | 1u << ROW_SCREEN;
 	const char *note[] = { "", " Applies at the next start", " (Restart, the last line).", "",
 	                       " 480i or 240p: the core's", " Video page, 15 kHz lines." };
