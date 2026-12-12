@@ -176,7 +176,12 @@ ChainCallbackResult Player::OnUpdate(Player *p)
              WAS_PRESSED(TH_BUTTON_BOMB) && p->bombInfo.calc != NULL)
     {
         g_GameManager.bombsUsed++;
-        g_GameManager.bombsRemaining--;
+        // mister: TH06_BOMBS=1 (a test hook): bombs never run out
+        static const bool endlessBombs = std::getenv("TH06_BOMBS") != NULL;
+        if (!endlessBombs)
+        {
+            g_GameManager.bombsRemaining--;
+        }
         g_Gui.flags.flag1 = 2;
         p->bombInfo.isInUse = 1;
         p->bombInfo.timer.SetCurrent(0);

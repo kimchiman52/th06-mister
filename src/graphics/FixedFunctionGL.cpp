@@ -5,6 +5,9 @@
 #include <SDL2/SDL.h>
 #include <cstdlib>
 
+// mister: GL work counted for TH06_FRAMESTATS (GameWindow.cpp prints it per frame)
+GlCounts g_GlCounts;
+
 void FixedFunctionGL::SetContextFlags()
 {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
@@ -337,6 +340,7 @@ GfxTextureHandle FixedFunctionGL::CreateTexture()
 
 void FixedFunctionGL::BindTexture(GfxTextureHandle handle)
 {
+    g_GlCounts.binds++;
     g_glFuncTable.glBindTexture(GL_TEXTURE_2D, handle);
 }
 
@@ -376,11 +380,15 @@ void FixedFunctionGL::SetTextureImage(u32 width, u32 height, PixelFormat fmt, Pi
         break;
     }
 
+    g_GlCounts.uploads++;
+    g_GlCounts.uploadPixels += width * height;
     g_glFuncTable.glTexImage2D(GL_TEXTURE_2D, 0, glFmt, width, height, 0, glFmt, glType, data);
 }
 
 void FixedFunctionGL::SetTextureSubImage(i32 xoffset, i32 yoffset, i32 width, i32 height, const void *data)
 {
+    g_GlCounts.uploads++;
+    g_GlCounts.uploadPixels += width * height;
     g_glFuncTable.glTexSubImage2D(GL_TEXTURE_2D, 0, xoffset, yoffset, width, height, GL_RGB, GL_UNSIGNED_BYTE, data);
 }
 
@@ -403,6 +411,8 @@ void FixedFunctionGL::Draw(PrimitiveType type, i32 start, i32 count)
         break;
     }
 
+    g_GlCounts.draws++;
+    g_GlCounts.vertices += count;
     g_glFuncTable.glDrawArrays(glPrim, start, count);
 }
 

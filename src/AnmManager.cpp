@@ -153,6 +153,7 @@ void AnmManager::ReleaseSurfaces(void)
     {
         if (this->surfaces[idx] != NULL)
         {
+            this->ForgetSurfaceTexture(this->surfaces[idx]);
             SDL_FreeSurface(this->surfaces[idx]);
             this->surfaces[idx] = NULL;
         }
@@ -1959,8 +1960,27 @@ void AnmManager::ReleaseSurface(i32 surfaceIdx)
 {
     if (this->surfaces[surfaceIdx] != NULL)
     {
+        this->ForgetSurfaceTexture(this->surfaces[surfaceIdx]);
         SDL_FreeSurface(this->surfaces[surfaceIdx]);
         this->surfaces[surfaceIdx] = NULL;
+    }
+}
+
+// mister: the texture kept for a surface (ApplySurfaceToColorBuffer) deleted, before the surface is freed
+void AnmManager::ForgetSurfaceTexture(SDL_Surface *surface)
+{
+    for (i32 i = 0; i < ARRAY_SIZE_SIGNED(this->surfaceTextures); i++)
+    {
+        if (this->surfaceTextures[i].surface == surface)
+        {
+            if (this->currentTextureHandle == this->surfaceTextures[i].handle)
+            {
+                this->currentTextureHandle = 0;
+            }
+            g_GfxBackend->DeleteTexture(this->surfaceTextures[i].handle);
+            this->surfaceTextures[i].surface = NULL;
+            this->surfaceTextures[i].handle = 0;
+        }
     }
 }
 
@@ -2173,18 +2193,49 @@ void AnmManager::ApplySurfaceToColorBuffer(SDL_Surface *src, const SDL_Rect &src
 
     this->SetProjectionMode(PROJECTION_MODE_ORTHOGRAPHIC);
 
-    CreateTextureObject();
-
     u32 textureWidth = BitCeil((u32)src->w);
     u32 textureHeight = BitCeil((u32)src->h);
 
-    g_GfxBackend->SetTextureImage(textureWidth, textureHeight, PIXEL_RGB, PIXEL_UNSIGNED_BYTE, NULL);
+    // mister: the surface's texture is made once and kept until the surface is released (ForgetSurfaceTexture);
+    // upstream made, filled and deleted it each frame, a 1024x512 upload per frame on every screen with a
+    // background picture (the title ran at 30 fps on the MiSTer for it)
+    SurfaceTexture *cached = NULL;
+    for (i32 i = 0; i < ARRAY_SIZE_SIGNED(this->surfaceTextures); i++)
+    {
+        if (this->surfaceTextures[i].surface == src)
+        {
+            cached = &this->surfaceTextures[i];
+            break;
+        }
+    }
+    if (cached != NULL)
+    {
+        this->currentTextureHandle = cached->handle;
+        g_GfxBackend->BindTexture(cached->handle);
+    }
+    else
+    {
+        CreateTextureObject();
 
-    u8 *surfaceData = ExtractSurfacePixels(src, 3);
+        g_GfxBackend->SetTextureImage(textureWidth, textureHeight, PIXEL_RGB, PIXEL_UNSIGNED_BYTE, NULL);
 
-    g_GfxBackend->SetTextureSubImage(0, 0, src->w, src->h, surfaceData);
+        u8 *surfaceData = ExtractSurfacePixels(src, 3);
 
-    delete[] surfaceData;
+        g_GfxBackend->SetTextureSubImage(0, 0, src->w, src->h, surfaceData);
+
+        delete[] surfaceData;
+
+        for (i32 i = 0; i < ARRAY_SIZE_SIGNED(this->surfaceTextures); i++)
+        {
+            if (this->surfaceTextures[i].surface == NULL)
+            {
+                cached = &this->surfaceTextures[i];
+                cached->surface = src;
+                cached->handle = this->currentTextureHandle;
+                break;
+            }
+        }
+    }
 
     VertexTex1DiffuseXyz verts[4];
 
@@ -2214,7 +2265,10 @@ void AnmManager::ApplySurfaceToColorBuffer(SDL_Surface *src, const SDL_Rect &src
     this->SetColorOp(COMPONENT_ALPHA, COLOR_OP_MODULATE);
     this->SetColorOp(COMPONENT_RGB, COLOR_OP_MODULATE);
 
-    g_GfxBackend->DeleteTexture(this->currentTextureHandle);
+    if (cached == NULL)
+    {
+        g_GfxBackend->DeleteTexture(this->currentTextureHandle);
+    }
 
     this->SetCurrentSprite(NULL);
     this->SetCurrentTexture(0);

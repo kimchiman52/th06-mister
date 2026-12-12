@@ -9,6 +9,7 @@
 #   PAD         padtest.py steps, run on the board beside the game (mister/padtest.py, copied with PRE or before)
 #   PRE         a command run here once the board is taken, before the game (an upload: ms.sh is $M)
 #   RUN         the game's start command on the board (default ./th06)
+#   LONG=1      a long session (board_take.sh's long want: over 5 minutes)
 M=/home/kimch/Developer/mbaacc-decomp/scratch/mister/ms.sh
 T=/media/fat/mbaacc-test; K=/media/fat/th06-test; LANE=${LANE:-th06Port}; SECS=${SECS:-40}
 HERE=${LANE_DIR:-/home/kimch/Developer/th06/scratch/lane-$LANE}; LOG=$HERE/PROGRESS.log
@@ -17,11 +18,12 @@ give() {
     timeout 60 sh $M "rm -f $T/BOARD_WANT_SHORT_$LANE $T/BOARD_WANT_LONG_$LANE; for p in /proc/[0-9]*; do case \"\$(tr \"\\\\0\" \" \" < \$p/cmdline 2>/dev/null)\" in \"python3 $K/padtest.py\"*) kill \${p#/proc/};; esac; done; rm -f $K/pad.pid; p=\$(pidof th06); [ -n \"\$p\" ] && { kill -TERM \$p; sleep 2; kill -KILL \$p 2>/dev/null; }; echo load_core /media/fat/menu.rbf > /dev/MiSTer_cmd; sleep 6; [ \"\$(cat $T/BOARD_LOCK/owner 2>/dev/null)\" = $LANE ] && rm -r $T/BOARD_LOCK && echo RELEASED; cat /tmp/CORENAME; echo; cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq" >> $LOG 2>&1
     echo "$(date '+%F %T') board give ($LANE)" >> $LOG
 }
+MODE=short; [ -n "$LONG" ] && MODE=long
 n=0
 while :; do
-    r=$(timeout 60 sh $M "sh $T/board_take.sh $LANE short" 2>&1)
+    r=$(timeout 60 sh $M "sh $T/board_take.sh $LANE $MODE" 2>&1)
     case "$r" in *TAKEN*) break;; esac
-    n=$((n+1)); [ $n -gt 120 ] && { echo "$(date '+%F %T') NO TAKE after 60 min: $r" >> $LOG; timeout 30 sh $M "rm -f $T/BOARD_WANT_SHORT_$LANE"; exit 1; }
+    n=$((n+1)); [ $n -gt 120 ] && { echo "$(date '+%F %T') NO TAKE after 60 min: $r" >> $LOG; timeout 30 sh $M "rm -f $T/BOARD_WANT_SHORT_$LANE $T/BOARD_WANT_LONG_$LANE"; exit 1; }
     sleep 30
 done
 trap 'give; exit 1' INT TERM HUP
