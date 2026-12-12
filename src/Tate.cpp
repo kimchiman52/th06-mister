@@ -1,235 +1,172 @@
-// Tate prototype (lane th06Tate, not for merging as is): TH06_TATE=B|A|full draws the game into a 640x480
-// framebuffer object, then composes it turned 90 degrees onto the window: the playfield scaled, the HUD rows
-// cut from the same picture and placed around it. TH06_TATE_FLIP=1 turns the other way.
+// Tate (see Tate.hpp): the region maps and the backend's helpers.
 #include "Tate.hpp"
 #include "Supervisor.hpp"
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_opengl.h>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 namespace
 {
-typedef void(APIENTRY *PGenFb)(GLsizei, GLuint *);
-typedef void(APIENTRY *PBindFb)(GLenum, GLuint);
-typedef void(APIENTRY *PFbTex)(GLenum, GLenum, GLenum, GLuint, GLint);
-typedef void(APIENTRY *PRbStore)(GLenum, GLenum, GLsizei, GLsizei);
-typedef void(APIENTRY *PFbRb)(GLenum, GLenum, GLenum, GLuint);
-typedef GLenum(APIENTRY *PCheck)(GLenum);
-#define F(name, type) type name = (type)SDL_GL_GetProcAddress(#name)
-#define G(name) decltype(&::name) name = (decltype(&::name))SDL_GL_GetProcAddress(#name)
-struct Gl
-{
-    F(glGenFramebuffersEXT, PGenFb);
-    F(glBindFramebufferEXT, PBindFb);
-    F(glFramebufferTexture2DEXT, PFbTex);
-    F(glGenRenderbuffersEXT, PGenFb);
-    F(glBindRenderbufferEXT, PBindFb);
-    F(glRenderbufferStorageEXT, PRbStore);
-    F(glFramebufferRenderbufferEXT, PFbRb);
-    F(glCheckFramebufferStatusEXT, PCheck);
-    G(glGenTextures);
-    G(glBindTexture);
-    G(glTexImage2D);
-    G(glTexParameteri);
-    G(glTexEnvi);
-    G(glPushAttrib);
-    G(glPopAttrib);
-    G(glMatrixMode);
-    G(glPushMatrix);
-    G(glPopMatrix);
-    G(glLoadIdentity);
-    G(glOrtho);
-    G(glViewport);
-    G(glDisable);
-    G(glEnable);
-    G(glClearColor);
-    G(glClear);
-    G(glColor4f);
-    G(glBegin);
-    G(glEnd);
-    G(glTexCoord2f);
-    G(glVertex2f);
-    G(glDepthMask);
-    G(glGetIntegerv);
-    G(glColorMask);
-};
-#undef F
-#undef G
-Gl *gl;
-GLuint fbo, tex;
-int mode = -1; // 0 off, 'A', 'B', 'F' (whole frame turned)
-bool flip;
-int abPeriod;   // TH06_TATE_AB=N: the compose on only in odd stretches of N frames (an A/B cost test)
-unsigned frameNo;
-bool on;
+// 0 off, 1 right (clockwise: the window's left edge is the portrait's top), 2 left
+int g_Turn = -1;
+Tate::Region g_Region = Tate::PLAYFIELD;
 
-// a rectangle of the game's 640x480 picture (game pixels, y down) drawn at a rectangle of the 480x640 portrait
-// (portrait pixels, y down)
-void Piece(float sx, float sy, float sw, float sh, float dx, float dy, float dw, float dh)
+// portrait = (game - src) * k + dst, per region
+struct Map
 {
-    // texture: the FBO's row 0 is the picture's bottom line
-    float u0 = sx / 640.0f, u1 = (sx + sw) / 640.0f;
-    float v0 = 1.0f - sy / 480.0f, v1 = 1.0f - (sy + sh) / 480.0f;
-    // portrait (px, py) -> window (x, y up): monitor turned clockwise: portrait top = window left,
-    // portrait left = window bottom... window x = py, window y (up) = px
-    auto vert = [&](float u, float v, float px, float py) {
-        gl->glTexCoord2f(u, v);
-        if (!flip)
-            gl->glVertex2f(py, px);
-        else
-            gl->glVertex2f(640.0f - py, 480.0f - px);
-    };
-    vert(u0, v0, dx, dy);
-    vert(u1, v0, dx + dw, dy);
-    vert(u1, v1, dx + dw, dy + dh);
-    vert(u0, v1, dx, dy + dh);
+    f32 k, srcX, srcY, dstX, dstY;
+};
+const Map kMaps[3] = {
+    {1.25f, 32.0f, 16.0f, 0.0f, 24.0f}, // PLAYFIELD: 384x448 -> 480x560 under the 24-line strip
+    {1.0f, 0.0f, 0.0f, 0.0f, 0.0f},     // HUD: game coordinates are portrait coordinates
+    {0.75f, 0.0f, 0.0f, 0.0f, 140.0f},  // FULL: 640x480 -> 480x360 in the middle of the 640 lines
+};
+
+// layout B's HUD: each sidebar row (label at x 432, value at x 496, 16 lines tall from y) moved to its place
+struct Row
+{
+    f32 y, dstX, dstY;
+};
+const Row kRows[] = {
+    {58.0f, 16.0f, 4.0f},     // 最高得点 hiscore
+    {82.0f, 240.0f, 4.0f},    // 得点 score
+    {122.0f, 16.0f, 592.0f},  // Player (life stars)
+    {146.0f, 224.0f, 592.0f}, // Bomb (bomb stars)
+    {186.0f, 16.0f, 614.0f},  // Power (bar / MAX)
+    {206.0f, 224.0f, 614.0f}, // Graze
+    {226.0f, 352.0f, 614.0f}, // 点 point items
+};
+
+// a game point (GL conventions: y up from the window's bottom) to the window (GL conventions)
+void ToWindow(const Map &m, f32 gx, f32 gyUp, f32 *wx, f32 *wy)
+{
+    f32 px = (gx - m.srcX) * m.k + m.dstX;
+    f32 py = (480.0f - gyUp - m.srcY) * m.k + m.dstY;
+    if (g_Turn == 1)
+        *wx = py, *wy = px;
+    else
+        *wx = 640.0f - py, *wy = 480.0f - px;
+}
+
+// a game rectangle (GL conventions) to the window rectangle it lands on
+void MapRect(const Map &m, f32 x, f32 y, f32 w, f32 h, i32 out[4])
+{
+    f32 ax, ay, bx, by;
+    ToWindow(m, x, y, &ax, &ay);
+    ToWindow(m, x + w, y + h, &bx, &by);
+    out[0] = (i32)std::lround(std::fmin(ax, bx));
+    out[1] = (i32)std::lround(std::fmin(ay, by));
+    out[2] = (i32)std::lround(std::fmax(ax, bx)) - out[0];
+    out[3] = (i32)std::lround(std::fmax(ay, by)) - out[1];
 }
 } // namespace
 
+bool Tate::On()
+{
+    if (g_Turn < 0)
+    {
+        const char *t = std::getenv("TH06_TATE");
+        const char *r = std::getenv("TH06_RENDERER");
+        g_Turn = t == NULL ? 0 : !std::strcmp(t, "right") ? 1 : !std::strcmp(t, "left") ? 2 : 0;
+        // only the fixed-function backend maps viewports (the MiSTer's); the others draw the game as it was
+        if (g_Turn != 0 && (r == NULL || std::strcmp(r, "ff") != 0))
+            g_Turn = 0;
+    }
+    return g_Turn != 0;
+}
+
 void Tate::BeginFrame()
 {
-    if (mode < 0)
-    {
-        const char *m = std::getenv("TH06_TATE");
-        mode = m == NULL ? 0 : (m[0] == 'A' ? 'A' : m[0] == 'F' ? 'F' : m[0] == 'N' ? 'N' : m[0] == 'D' ? 0 : 'B');
-        flip = std::getenv("TH06_TATE_FLIP") != NULL;
-        abPeriod = std::getenv("TH06_TATE_AB") ? std::atoi(std::getenv("TH06_TATE_AB")) : 0;
-        if (mode == 0)
-            return;
-        gl = new Gl();
-        if (gl->glGenFramebuffersEXT == NULL)
-        {
-            SDL_Log("TH06_TATE: no GL_EXT_framebuffer_object");
-            mode = 0;
-            return;
-        }
-        GLint oldTex = 0;
-        gl->glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldTex);
-        gl->glGenTextures(1, &tex);
-        gl->glBindTexture(GL_TEXTURE_2D, tex);
-        gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 640, 480, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        gl->glBindTexture(GL_TEXTURE_2D, oldTex);
-        GLuint rb;
-        gl->glGenFramebuffersEXT(1, &fbo);
-        gl->glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, fbo);
-        gl->glFramebufferTexture2DEXT(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, tex, 0);
-        gl->glGenRenderbuffersEXT(1, &rb);
-        gl->glBindRenderbufferEXT(GL_RENDERBUFFER_EXT, rb);
-        gl->glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, GL_DEPTH_COMPONENT16, 640, 480);
-        gl->glFramebufferRenderbufferEXT(GL_FRAMEBUFFER_EXT, GL_DEPTH_ATTACHMENT_EXT, GL_RENDERBUFFER_EXT, rb);
-        GLenum st = gl->glCheckFramebufferStatusEXT(GL_FRAMEBUFFER_EXT);
-        SDL_Log("TH06_TATE %c: framebuffer object %s (0x%x)", mode, st == GL_FRAMEBUFFER_COMPLETE_EXT ? "complete" : "INCOMPLETE", st);
-    }
-    if (mode == 0)
+    if (!On())
         return;
-    frameNo++;
-    on = mode > 0 && (abPeriod == 0 || (frameNo / abPeriod) % 2 == 1);
-    gl->glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, on ? fbo : 0);
+    g_Region = (g_Supervisor.curState == SUPERVISOR_STATE_GAMEMANAGER ||
+                g_Supervisor.curState == SUPERVISOR_STATE_GAMEMANAGER_REINIT)
+                   ? PLAYFIELD
+                   : FULL;
 }
 
-void Tate::Compose()
+Tate::Region Tate::Get()
 {
-    if (!on)
-        return;
-    gl->glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);
-    gl->glPushAttrib(GL_ALL_ATTRIB_BITS);
-    gl->glMatrixMode(GL_TEXTURE);
-    gl->glPushMatrix();
-    gl->glLoadIdentity();
-    gl->glMatrixMode(GL_PROJECTION);
-    gl->glPushMatrix();
-    gl->glLoadIdentity();
-    gl->glOrtho(0, 640, 0, 480, -1, 1);
-    gl->glMatrixMode(GL_MODELVIEW);
-    gl->glPushMatrix();
-    gl->glLoadIdentity();
-    gl->glViewport(0, 0, 640, 480);
-    gl->glDisable(GL_DEPTH_TEST);
-    gl->glDepthMask(GL_FALSE);
-    gl->glDisable(GL_BLEND);
-    gl->glDisable(GL_ALPHA_TEST);
-    gl->glDisable(GL_FOG);
-    gl->glDisable(GL_SCISSOR_TEST);
-    gl->glDisable(GL_CULL_FACE);
-    gl->glEnable(GL_TEXTURE_2D);
-    gl->glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
-    gl->glColor4f(1, 1, 1, 1);
-    gl->glBindTexture(GL_TEXTURE_2D, tex);
-    static const bool clearFirst = std::getenv("TH06_TATE_CLEAR") != NULL; // cost test: the window cleared first
-    if (clearFirst)
-    {
-        gl->glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        gl->glClearColor(0, 0, 0, 1);
-        gl->glClear(GL_COLOR_BUFFER_BIT);
-    }
-    gl->glBegin(GL_QUADS);
-    if (mode == 'N')
-    {
-        // cost test: the picture copied to the window 1:1, not turned (the price of the extra pass alone)
-        gl->glTexCoord2f(0, 0); gl->glVertex2f(0, 0);
-        gl->glTexCoord2f(1, 0); gl->glVertex2f(640, 0);
-        gl->glTexCoord2f(1, 1); gl->glVertex2f(640, 480);
-        gl->glTexCoord2f(0, 1); gl->glVertex2f(0, 480);
-    }
-    bool playing = g_Supervisor.curState == SUPERVISOR_STATE_GAMEMANAGER;
-    if (mode == 'N')
-        ;
-    else if (mode == 'F' || !playing)
-    {
-        // menus, title, results: the whole frame turned, 480x360 in the portrait's middle
-        gl->glEnd();
-        gl->glDisable(GL_TEXTURE_2D);
-        gl->glColor4f(0, 0, 0, 1);
-        gl->glBegin(GL_QUADS);
-        Piece(0, 0, 1, 1, 0, 0, 480, 140);
-        Piece(0, 0, 1, 1, 0, 500, 480, 140);
-        gl->glEnd();
-        gl->glEnable(GL_TEXTURE_2D);
-        gl->glColor4f(1, 1, 1, 1);
-        gl->glBegin(GL_QUADS);
-        Piece(0, 0, 640, 480, 0, 140, 480, 360);
-    }
-    else
-    {
-        // background: the sidebar tile area stretched behind the HUD (tiles are a texture of the frame)
-        for (float y = 0; y < 640; y += 32)
-            for (float x = 0; x < 480; x += 32)
-                Piece(0, 32, 32, 32, x, y, 32, 32);
-        if (mode == 'B')
-        {
-            Piece(32, 16, 384, 448, 0, 24, 480, 560);
-            Piece(432, 58, 192, 16, 40, 4, 192, 16);    // hiscore
-            Piece(432, 82, 192, 16, 256, 4, 192, 16);   // score
-            Piece(432, 122, 192, 16, 24, 592, 192, 16); // player
-            Piece(432, 146, 192, 16, 264, 592, 192, 16); // bomb
-            Piece(432, 186, 192, 16, 24, 614, 192, 16); // power
-            Piece(432, 206, 128, 16, 264, 614, 128, 16); // graze
-            Piece(432, 226, 96, 16, 392, 614, 96, 16);  // point
-        }
-        else
-        {
-            Piece(32, 16, 384, 448, 48, 16, 384, 448);
-            static const float rows[7][2] = {{58, 474}, {82, 494}, {122, 522}, {146, 542}, {186, 570}, {206, 590}, {226, 610}};
-            for (auto &r : rows)
-                Piece(432, r[0], 192, 16, 64, r[1], 192, 16);
-            Piece(440, 288, 176, 176, 288, 464, 176, 176); // logo
-        }
-    }
-    gl->glEnd();
-    gl->glMatrixMode(GL_MODELVIEW);
-    gl->glPopMatrix();
-    gl->glMatrixMode(GL_PROJECTION);
-    gl->glPopMatrix();
-    gl->glMatrixMode(GL_TEXTURE);
-    gl->glPopMatrix();
-    gl->glPopAttrib();
+    return g_Region;
 }
 
-void Tate::AfterSwap()
+void Tate::Set(Region region)
 {
+    g_Region = region;
+}
+
+bool Tate::HudPos(f32 *x, f32 *y)
+{
+    if (!On())
+        return true;
+    for (const Row &r : kRows)
+    {
+        if (*x >= 416.0f && *y >= r.y - 4.0f && *y < r.y + 16.0f)
+        {
+            *x = r.dstX + (*x - 432.0f);
+            *y = r.dstY + (*y - r.y);
+            return true;
+        }
+    }
+    return false;
+}
+
+void Tate::MapViewport(i32 x, i32 y, i32 w, i32 h, i32 out[4])
+{
+    MapRect(kMaps[g_Region], (f32)x, (f32)y, (f32)w, (f32)h, out);
+}
+
+void Tate::TurnProjection(const f32 in[16], f32 out[16])
+{
+    // element (row r, column c) at [c * 4 + r]; the clip-space x and y rows turned:
+    // right: x' = -y, y' = x; left: x' = y, y' = -x
+    std::memcpy(out, in, 16 * sizeof(f32));
+    for (int c = 0; c < 4; c++)
+    {
+        f32 rx = in[c * 4 + 0], ry = in[c * 4 + 1];
+        out[c * 4 + 0] = g_Turn == 1 ? -ry : ry;
+        out[c * 4 + 1] = g_Turn == 1 ? rx : -rx;
+    }
+}
+
+void Tate::ReadPixels(i32 x, i32 y, i32 w, i32 h, u8 *out, void (*read)(i32, i32, i32, i32, u8 *))
+{
+    // the game reads back only the playfield (the pause and retry menus' background), so the PLAYFIELD map
+    const Map &m = kMaps[PLAYFIELD];
+    i32 r[4];
+    MapRect(m, (f32)x, (f32)y, (f32)w, (f32)h, r);
+    if (r[0] < 0)
+        r[2] += r[0], r[0] = 0;
+    if (r[1] < 0)
+        r[3] += r[1], r[1] = 0;
+    if (r[0] + r[2] > 640)
+        r[2] = 640 - r[0];
+    if (r[1] + r[3] > 480)
+        r[3] = 480 - r[1];
+    if (r[2] <= 0 || r[3] <= 0)
+    {
+        std::memset(out, 0, (size_t)w * h * 4);
+        return;
+    }
+    std::vector<u8> win((size_t)r[2] * r[3] * 4);
+    read(r[0], r[1], r[2], r[3], win.data());
+    // each pixel of the untilted rectangle from the window pixel its centre lands on
+    for (i32 oy = 0; oy < h; oy++)
+    {
+        for (i32 ox = 0; ox < w; ox++)
+        {
+            f32 wx, wy;
+            ToWindow(m, x + ox + 0.5f, y + oy + 0.5f, &wx, &wy);
+            i32 sx = (i32)std::floor(wx) - r[0], sy = (i32)std::floor(wy) - r[1];
+            sx = sx < 0 ? 0 : sx >= r[2] ? r[2] - 1 : sx;
+            sy = sy < 0 ? 0 : sy >= r[3] ? r[3] - 1 : sy;
+            std::memcpy(out + ((size_t)oy * w + ox) * 4, win.data() + ((size_t)sy * r[2] + sx) * 4, 4);
+        }
+    }
+}
+
+void Tate::FullFrameRect(i32 out[4])
+{
+    MapRect(kMaps[FULL], 0.0f, 0.0f, 640.0f, 480.0f, out);
 }

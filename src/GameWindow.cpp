@@ -311,7 +311,6 @@ static void ShotIfAsked()
 void GameWindow::Present()
 {
     u64 statsT0 = StatsNow();
-    Tate::Compose();
     ShotIfAsked();
     statsT0 = StatsNow(); // a test picture's read-back and save are not the game's time
     // In D3D, this was done after the present call, but SDL makes no guarantees
@@ -323,7 +322,6 @@ void GameWindow::Present()
     }
 
     g_GfxBackend->SwapBuffers();
-    Tate::AfterSwap();
     StatsPresented(StatsNow() - statsT0);
 
     return;

@@ -5,8 +5,9 @@
 //   the core page's lines: Button check first, then the core's own lines (Pinedra's: its Video page), "Game settings"
 //     right after the core's Video line, and "Restart" on the last line above exit, which loads the core again as it
 //     was: the game starts anew;
-//   Game settings: vsync on or off, written to th06-mister.cfg beside this program, which the start script
-//     (th06-mister.sh) reads as the game starts: it applies at the next start (Restart);
+//   Game settings: vsync on or off, and the screen (normal, or turned right or left for a monitor on its side: the
+//     game's tate layout), written to th06-mister.cfg beside this program, which the start script (th06-mister.sh)
+//     reads as the game starts: they apply at the next start (Restart);
 //   the lines on a 15 kHz CRT: the Pinedra core's own OSD option "15 kHz lines" (its status bits [4:3]: 0 Auto,
 //     1 Interlaced, 2 Progressive) is the setting. Changed on the core's Video page it is written into the file's
 //     lines key (Interlaced 480i, Progressive 240p; Auto writes nothing), which the start script turns into PND_240P
@@ -148,13 +149,24 @@ void put_line(char *line, const char *left, const char *right)
 
 // ---- the pages ------------------------------------------------------------------------------------------------
 
-enum { ROW_VSYNC };
+enum { ROW_VSYNC, ROW_SCREEN };
+
+// the screen key's values, in the order the row steps through them, and what the row shows
+const char *const kScreens[][2] = { { "normal", "normal" }, { "right", "turned right" }, { "left", "turned left" } };
+
+int screen_now()
+{
+	for (int i = 1; i < 3; i++)
+		if (cfg_is("screen", kScreens[i][0])) return i;
+	return 0;
+}
 
 int settings_rows(char (*line)[64], int max, uint32_t *pick)
 {
 	int n = 0;
 	put_line(line[n++], "Vsync:", cfg_is("vsync", "on") ? "on" : "off");
-	*pick = 1u << ROW_VSYNC;
+	put_line(line[n++], "Screen:", kScreens[screen_now()][1]);
+	*pick = 1u << ROW_VSYNC | 1u << ROW_SCREEN;
 	const char *note[] = { "", " Applies at the next start", " (Restart, the last line).", "",
 	                       " 480i or 240p: the core's", " Video page, 15 kHz lines." };
 	for (size_t i = 0; i < sizeof note / sizeof note[0] && n < max; i++) snprintf(line[n++], 32, "%s", note[i]);
@@ -174,6 +186,12 @@ int settings_act(int row, int key)
 		return MENU_EXTRA_STAY;
 	}
 	if (row == ROW_VSYNC) settings_save("vsync", cfg_is("vsync", "on") ? "off" : "on");
+	if (row == ROW_SCREEN)
+	{
+		int i = screen_now();
+		i = key == MENU_KEY_LEFT ? (i + 2) % 3 : (i + 1) % 3;
+		settings_save("screen", kScreens[i][0]);
+	}
 	return MENU_EXTRA_DRAW;
 }
 

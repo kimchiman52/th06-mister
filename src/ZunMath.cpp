@@ -26,8 +26,9 @@ void ZunViewport::Get()
     g_GfxBackend->GetViewport(viewPortGet);
     g_GfxBackend->GetDepthRange(depthRangeGet);
 
-    this->x = (viewPortGet[0] - VIEWPORT_OFF_X) / WIDTH_RESOLUTION_SCALE;
-    this->y = (viewPortGet[1] - VIEWPORT_OFF_Y) / HEIGHT_RESOLUTION_SCALE;
+    // mister: read as signed (tate's HUD viewport starts below the window's bottom: Tate.hpp)
+    this->x = ((i32)viewPortGet[0] - VIEWPORT_OFF_X) / WIDTH_RESOLUTION_SCALE;
+    this->y = ((i32)viewPortGet[1] - VIEWPORT_OFF_Y) / HEIGHT_RESOLUTION_SCALE;
     this->width = viewPortGet[2] / WIDTH_RESOLUTION_SCALE;
     this->height = viewPortGet[3] / HEIGHT_RESOLUTION_SCALE;
     this->minZ = depthRangeGet[0];

@@ -1,6 +1,7 @@
 #include "FixedFunctionGL.hpp"
 #include "GameWindow.hpp"
 #include "Supervisor.hpp"
+#include "Tate.hpp"
 #include "i18n.hpp"
 #include <SDL2/SDL.h>
 #include <cstdlib>
@@ -227,29 +228,19 @@ void FixedFunctionGL::SetTextureFactor(ZunColor factor)
     g_glFuncTable.glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, tfactorColor);
 }
 
-// tate cost test (lane th06Tate): TH06_TATE=D draws the game turned 90 degrees directly, with the playfield 1.25x
-// (layout B's place), by turning the projection and moving the viewport; the HUD is not rearranged
-static bool TateDirect()
-{
-    static int on = -1;
-    if (on < 0)
-        on = std::getenv("TH06_TATE") != NULL && std::getenv("TH06_TATE")[0] == 'D';
-    return on;
-}
+// mister: tate (Tate.hpp): the viewport the game set (GL conventions), which GetViewport gives back while the window's
+// viewport is the mapped one; the clear colour the game set, for tate's clear
 static GLint s_UserViewport[4];
+static GLfloat s_ClearColor[4];
 
 void FixedFunctionGL::SetTransformMatrix(TransformMatrix type, const ZunMatrix &matrix)
 {
-    if (TateDirect() && type == MATRIX_PROJECTION)
+    if (type == MATRIX_PROJECTION && Tate::On())
     {
-        ZunMatrix r = matrix;
-        for (int c = 0; c < 4; c++)
-        {
-            r.m[c][0] = -matrix.m[c][1];
-            r.m[c][1] = matrix.m[c][0];
-        }
+        GLfloat turned[16];
+        Tate::TurnProjection((const f32 *)&matrix, turned);
         g_glFuncTable.glMatrixMode(GL_PROJECTION);
-        g_glFuncTable.glLoadMatrixf((const GLfloat *)&r);
+        g_glFuncTable.glLoadMatrixf(turned);
         return;
     }
     // This is not going to work for modelview
@@ -291,12 +282,12 @@ void FixedFunctionGL::SetBlendMode(BlendMode mode)
 
 void FixedFunctionGL::SetViewport(i32 x, i32 y, i32 width, i32 height)
 {
-    if (TateDirect())
+    if (Tate::On())
     {
+        i32 v[4];
         s_UserViewport[0] = x, s_UserViewport[1] = y, s_UserViewport[2] = width, s_UserViewport[3] = height;
-        float gx0 = x, gy0 = 480.0f - (y + height);
-        float px0 = (gx0 - 32.0f) * 1.25f, py0 = (gy0 - 16.0f) * 1.25f + 24.0f;
-        g_glFuncTable.glViewport((GLint)py0, (GLint)px0, (GLsizei)(height * 1.25f), (GLsizei)(width * 1.25f));
+        Tate::MapViewport(x, y, width, height, v);
+        g_glFuncTable.glViewport(v[0], v[1], v[2], v[3]);
         return;
     }
     g_glFuncTable.glViewport(x, y, width, height);
@@ -304,7 +295,7 @@ void FixedFunctionGL::SetViewport(i32 x, i32 y, i32 width, i32 height)
 
 void FixedFunctionGL::GetViewport(u32 *viewport)
 {
-    if (TateDirect())
+    if (Tate::On())
     {
         for (int i = 0; i < 4; i++)
             viewport[i] = s_UserViewport[i];
@@ -320,6 +311,7 @@ void FixedFunctionGL::GetDepthRange(f32 *depthRange)
 
 void FixedFunctionGL::SetClearColor(f32 r, f32 g, f32 b, f32 a)
 {
+    s_ClearColor[0] = r, s_ClearColor[1] = g, s_ClearColor[2] = b, s_ClearColor[3] = a;
     g_glFuncTable.glClearColor(r, g, b, a);
 }
 
@@ -342,6 +334,20 @@ void FixedFunctionGL::Clear(u32 clearBits)
     if (clearBits & CLEAR_DEPTH_BUFFER)
         mask |= GL_DEPTH_BUFFER_BIT;
 
+    if (Tate::On() && Tate::Get() == Tate::FULL && (mask & GL_COLOR_BUFFER_BIT))
+    {
+        // the bars above and below the turned frame black, the frame in the game's colour
+        i32 r[4];
+        Tate::FullFrameRect(r);
+        g_glFuncTable.glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        g_glFuncTable.glClear(GL_COLOR_BUFFER_BIT);
+        g_glFuncTable.glClearColor(s_ClearColor[0], s_ClearColor[1], s_ClearColor[2], s_ClearColor[3]);
+        g_glFuncTable.glScissor(r[0], r[1], r[2], r[3]);
+        g_glFuncTable.glEnable(GL_SCISSOR_TEST);
+        g_glFuncTable.glClear(mask);
+        g_glFuncTable.glDisable(GL_SCISSOR_TEST);
+        return;
+    }
     g_glFuncTable.glClear(mask);
 }
 
@@ -429,8 +435,18 @@ void FixedFunctionGL::SetTextureSubImage(i32 xoffset, i32 yoffset, i32 width, i3
     g_glFuncTable.glTexSubImage2D(GL_TEXTURE_2D, 0, xoffset, yoffset, width, height, GL_RGB, GL_UNSIGNED_BYTE, data);
 }
 
+static void ReadWindow(i32 x, i32 y, i32 width, i32 height, u8 *pixels)
+{
+    g_glFuncTable.glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+}
+
 void FixedFunctionGL::ReadPixels(i32 x, i32 y, i32 width, i32 height, const void *pixels)
 {
+    if (Tate::On())
+    {
+        Tate::ReadPixels(x, y, width, height, (u8 *)pixels, ReadWindow);
+        return;
+    }
     g_glFuncTable.glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, (void *)pixels);
 }
 

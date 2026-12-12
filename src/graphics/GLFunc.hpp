@@ -25,6 +25,7 @@ struct GLFuncTable
     void(GLAPIENTRY *glDeleteTextures)(GLsizei n, const GLuint *textures);
     void(GLAPIENTRY *glDepthFunc)(GLenum func);
     void(GLAPIENTRY *glDepthMask)(GLboolean flag);
+    void(GLAPIENTRY *glDisable)(GLenum cap); // mister: tate's clear (FixedFunctionGL::Clear)
     void(GLAPIENTRY *glDisableClientState)(GLenum cap);
     void(GLAPIENTRY *glDrawArrays)(GLenum mode, GLint first, GLsizei count);
     void(GLAPIENTRY *glEnable)(GLenum cap);
@@ -43,6 +44,7 @@ struct GLFuncTable
     void(GLAPIENTRY *glPushMatrix)(void);
     void(GLAPIENTRY *glReadPixels)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type,
                                    GLvoid *pixels);
+    void(GLAPIENTRY *glScissor)(GLint x, GLint y, GLsizei width, GLsizei height); // mister: tate's clear
     void(GLAPIENTRY *glShadeModel)(GLenum mode);
     void(GLAPIENTRY *glTexCoordPointer)(GLint size, GLenum type, GLsizei stride, const GLvoid *ptr);
     void(GLAPIENTRY *glTexEnvfv)(GLenum target, GLenum pname, const GLfloat *params);

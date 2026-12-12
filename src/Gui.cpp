@@ -1,4 +1,5 @@
 #include "Gui.hpp"
+#include "Tate.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -1013,6 +1014,12 @@ void Gui::DrawGameScene()
     i32 idx;
     f32 xPos;
     f32 yPos;
+    // mister: tate (Tate.hpp): the sidebar's rows drawn in the HUD strips (HudPos moves each element; identity off)
+    const bool tate = Tate::On() && Tate::Get() == Tate::PLAYFIELD;
+    auto hud = [](f32 x, f32 y, f32 z) {
+        Tate::HudPos(&x, &y);
+        return ZunVec3(x, y, z);
+    };
 
     if (this->impl->msg.currentMsgIdx < 0 && (this->bossPresent + this->impl->bossHealthBarState) > 0)
     {
@@ -1063,6 +1070,15 @@ void Gui::DrawGameScene()
     g_Supervisor.viewport.y = 0;
     g_Supervisor.viewport.width = GAME_WINDOW_WIDTH;
     g_Supervisor.viewport.height = GAME_WINDOW_HEIGHT;
+    if (tate)
+    {
+        // mister: tate's HUD strips: a portrait-shaped viewport whose coordinates are the portrait's (Tate.hpp)
+        g_AnmManager->FlushVertexBuffer();
+        Tate::Set(Tate::HUD);
+        g_Supervisor.viewport.width = GAME_WINDOW_HEIGHT;
+        g_Supervisor.viewport.height = GAME_WINDOW_WIDTH;
+        g_AsciiManager.isGui = 2;
+    }
     g_AnmManager->SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
     g_Supervisor.viewport.Set();
     //    g_Supervisor.d3dDevice->SetViewport(&g_Supervisor.viewport);
@@ -1071,6 +1087,27 @@ void Gui::DrawGameScene()
     if (((g_Supervisor.cfg.opts >> GCOS_DISPLAY_MINIMUM_GRAPHICS) & 1) == 0 &&
         (vm->currentInstruction != NULL || g_Supervisor.unk198 != 0 || g_Supervisor.RedrawWholeFrame()))
     {
+        if (tate)
+        {
+            // the background tile only in the strips: 24 lines above the playfield, 56 below; no frame, no logo
+            for (xPos = 0.0f; xPos < 480.0f; xPos += 32.0f)
+            {
+                vm->pos = ZunVec3(xPos, -8.0f, 0.49f);
+                g_AnmManager->DrawNoRotation(vm);
+                vm->pos = ZunVec3(xPos, 584.0f, 0.49f);
+                g_AnmManager->DrawNoRotation(vm);
+                vm->pos = ZunVec3(xPos, 616.0f, 0.49f);
+                g_AnmManager->DrawNoRotation(vm);
+            }
+            for (idx = 9; idx <= 15; idx++)
+            {
+                AnmVm label = this->impl->vms[idx];
+                Tate::HudPos(&label.pos.x, &label.pos.y);
+                g_AnmManager->DrawNoRotation(&label);
+            }
+        }
+        else
+        {
         for (yPos = 0.0f; yPos < 464.0f; yPos += 32.0f)
         {
             vm->pos = ZunVec3(0.0f, yPos, 0.49f);
@@ -1109,13 +1146,15 @@ void Gui::DrawGameScene()
         g_AnmManager->DrawNoRotation(&this->impl->vms[13]);
         g_AnmManager->DrawNoRotation(&this->impl->vms[14]);
         g_AnmManager->DrawNoRotation(&this->impl->vms[15]);
+        }
         this->flags.flag0 = 2;
         this->flags.flag1 = 2;
         this->flags.flag3 = 2;
         this->flags.flag4 = 2;
         this->flags.flag2 = 2;
     }
-    if ((g_Supervisor.cfg.opts >> GCOS_DISPLAY_MINIMUM_GRAPHICS & 1) == 0)
+    // vm 22: the background under the values (it would cover tate's labels beside them; tate's strips are redrawn)
+    if ((g_Supervisor.cfg.opts >> GCOS_DISPLAY_MINIMUM_GRAPHICS & 1) == 0 && !tate)
     {
         vm = &this->impl->vms[22];
         xPos = 496.0f;
@@ -1158,7 +1197,7 @@ void Gui::DrawGameScene()
         vm = &this->impl->vms[16];
         for (idx = 0, xPos = 496.0f; idx < g_GameManager.livesRemaining; idx++, xPos += 16.0f)
         {
-            vm->pos = ZunVec3(xPos, 122.0f, 0.49f);
+            vm->pos = hud(xPos, 122.0f, 0.49f);
             g_AnmManager->DrawNoRotation(vm);
         }
     }
@@ -1167,7 +1206,7 @@ void Gui::DrawGameScene()
         vm = &this->impl->vms[17];
         for (idx = 0, xPos = 496.0f; idx < g_GameManager.bombsRemaining; idx++, xPos += 16.0f)
         {
-            vm->pos = ZunVec3(xPos, 146.0f, 0.49f);
+            vm->pos = hud(xPos, 146.0f, 0.49f);
             g_AnmManager->DrawNoRotation(vm);
         }
     }
@@ -1186,10 +1225,11 @@ void Gui::DrawGameScene()
             //            0.1f),
             //                   sizeof(ZunVec3));
 
-            vertices[0].position = ZunVec4(496.0f, 186.0f, 0.1f, 1.0f);
-            vertices[1].position = ZunVec4(g_GameManager.currentPower + 496 + 0.0f, 186.0f, 0.1f, 1.0f);
-            vertices[2].position = ZunVec4(496.0f, 202.0f, 0.1f, 1.0f);
-            vertices[3].position = ZunVec4(g_GameManager.currentPower + 496 + 0.0f, 202.0f, 0.1f, 1.0f);
+            ZunVec3 barPos = hud(496.0f, 186.0f, 0.1f);
+            vertices[0].position = ZunVec4(barPos.x, barPos.y, 0.1f, 1.0f);
+            vertices[1].position = ZunVec4(g_GameManager.currentPower + barPos.x + 0.0f, barPos.y, 0.1f, 1.0f);
+            vertices[2].position = ZunVec4(barPos.x, barPos.y + 16.0f, 0.1f, 1.0f);
+            vertices[3].position = ZunVec4(g_GameManager.currentPower + barPos.x + 0.0f, barPos.y + 16.0f, 0.1f, 1.0f);
 
             vertices[0].diffuse = vertices[2].diffuse = ColorData(0xe0e0e0ff);
             vertices[1].diffuse = vertices[3].diffuse = ColorData(0x80e0e0ff);
@@ -1227,30 +1267,30 @@ void Gui::DrawGameScene()
             if (128 <= g_GameManager.currentPower)
             {
                 vm = &this->impl->vms[18];
-                vm->pos = ZunVec3(496.0f, 186.0f, 0.0f);
+                vm->pos = hud(496.0f, 186.0f, 0.0f);
                 g_AnmManager->DrawNoRotation(vm);
             }
         }
         if (g_GameManager.currentPower < 128)
         {
-            ZunVec3 formatTextPos = ZunVec3(496.0f, 186.0f, 0.0f);
+            ZunVec3 formatTextPos = hud(496.0f, 186.0f, 0.0f);
 
             g_AsciiManager.AddFormatText(&formatTextPos, "%d", g_GameManager.currentPower);
         }
     }
     {
-        ZunVec3 elemPos(496.0f, 82.0f, 0.0f);
+        ZunVec3 elemPos = hud(496.0f, 82.0f, 0.0f);
         g_AsciiManager.AddFormatText(&elemPos, "%.9d", g_GameManager.guiScore);
-        elemPos = ZunVec3(496.0f, 58.0f, 0.0f);
+        elemPos = hud(496.0f, 58.0f, 0.0f);
         g_AsciiManager.AddFormatText(&elemPos, "%.9d", g_GameManager.highScore);
         if (this->flags.flag3 || ((g_Supervisor.cfg.opts >> 4 & 1) != 0))
         {
-            elemPos = ZunVec3(496.0f, 206.0f, 0.0f);
+            elemPos = hud(496.0f, 206.0f, 0.0f);
             g_AsciiManager.AddFormatText(&elemPos, "%d", g_GameManager.grazeInStage);
         }
         if (this->flags.flag4 || ((g_Supervisor.cfg.opts >> 4 & 1) != 0))
         {
-            elemPos = ZunVec3(496.0f, 226.0f, 0.0f);
+            elemPos = hud(496.0f, 226.0f, 0.0f);
             g_AsciiManager.AddFormatText(&elemPos, "%d", g_GameManager.pointItemsCollectedInStage);
         }
     }
@@ -1273,6 +1313,17 @@ void Gui::DrawGameScene()
     if (this->flags.flag4)
     {
         this->flags.flag4--;
+    }
+    if (tate)
+    {
+        // back to the playfield's map, with the full-screen viewport the code after this expects
+        g_AnmManager->FlushVertexBuffer();
+        g_AsciiManager.isGui = 0;
+        Tate::Set(Tate::PLAYFIELD);
+        g_Supervisor.viewport.width = GAME_WINDOW_WIDTH;
+        g_Supervisor.viewport.height = GAME_WINDOW_HEIGHT;
+        g_AnmManager->SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
+        g_Supervisor.viewport.Set();
     }
     return;
 }
