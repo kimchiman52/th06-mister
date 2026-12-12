@@ -1,6 +1,7 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_mouse.h>
 #include <csignal>
+#include <cstdlib>
 #include <cstdio>
 #ifndef _WIN32
 #include <unistd.h>
@@ -36,6 +37,13 @@ int main(int argc, char *argv[])
     i32 renderResult = 0;
 #ifndef _WIN32
     std::signal(SIGUSR2, EndNow);
+    // TH06_END_ON_TERM (th06-mister.sh sets it): SIGTERM ends at once too. Pinedra's driver sends it when the core
+    // went away and gives the program 3 s; the game's own quit path (SDL_QUIT) took longer and was killed. Set
+    // before SDL_Init, which then leaves it alone
+    if (std::getenv("TH06_END_ON_TERM") != NULL)
+    {
+        std::signal(SIGTERM, EndNow);
+    }
 #endif
     //    MSG msg;
     //    i32 waste1, waste2, waste3, waste4, waste5, waste6;
