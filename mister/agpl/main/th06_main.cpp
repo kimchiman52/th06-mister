@@ -1,6 +1,6 @@
 // MiSTer_TH06: Main_MiSTer's main program for th06's menu entry (the Pinedra core under the name the entry's shortcut
 // gives it, "TH06"; MiSTer.ini's section for that name says main=<this program>). Main_MiSTer as it is, started the
-// same way, with the port's launcher (launcher.sh) still starting the game, and things of its own, taken from the
+// same way, starting the game itself at its start (launcher.sh --core, launcher_start), and things of its own, taken from the
 // MBAACC port's MiSTer_MBAACC (port/mister/agpl/main/mbaacc_main.cpp):
 //   the core page's lines: Button check first, then the core's own lines (Pinedra's: its Video page), "Game settings"
 //     right after the core's Video line, and "Restart" on the last line above exit, which loads the core again as it
@@ -39,7 +39,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -349,6 +351,56 @@ void core_change()
 	fflush(g_log);
 }
 
+// the game: launcher.sh beside this program, started here at each start (MiSTer runs this program for the core's
+// name: the core was just loaded), so nothing of the port runs at boot or between games. It starts the game in the
+// background (launcher.sh --core: once for this load, waiting for the game of a load before) and logs to
+// /tmp/pnd-launcher-*.log. The child gets both CPUs (this program keeps to CPU1), the signals as a new program has
+// them and no descriptor of ours but /dev/null
+void launcher_start()
+{
+	char sh[sizeof g_dir + 16];
+	snprintf(sh, sizeof sh, "%s/launcher.sh", g_dir);
+	if (access(sh, R_OK) != 0)
+	{
+		mlog("launcher: no %s, the game is not started", sh);
+		return;
+	}
+	fflush(stdout);
+	fflush(stderr);
+	pid_t p = fork();
+	if (p == 0)
+	{
+		cpu_set_t all;
+		CPU_ZERO(&all);
+		CPU_SET(0, &all);
+		CPU_SET(1, &all);
+		sched_setaffinity(0, sizeof(all), &all);
+		sigset_t none;
+		sigemptyset(&none);
+		sigprocmask(SIG_SETMASK, &none, nullptr);
+		for (int s = 1; s < NSIG; s++) signal(s, SIG_DFL);
+		setsid();
+		int n = open("/dev/null", O_RDWR);
+		if (n >= 0)
+		{
+			dup2(n, 0);
+			dup2(n, 1);
+			dup2(n, 2);
+		}
+		for (int fd = 3; fd < 1024; fd++) close(fd);
+		execl("/bin/bash", "bash", sh, "--core", (char *)nullptr);
+		_exit(127);
+	}
+	if (p < 0)
+	{
+		mlog("launcher: fork failed, the game is not started");
+		return;
+	}
+	int st = 0;
+	waitpid(p, &st, 0);   // launcher.sh --core puts the game's launcher in the background and ends at once
+	mlog("launcher: %s --core started (ended with %d)", sh, WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+}
+
 }  // namespace
 
 int main(int argc, char *argv[])
@@ -404,6 +456,7 @@ int main(int argc, char *argv[])
 
 	FindStorage();
 	user_io_init((argc > 1) ? argv[1] : "", (argc > 2) ? argv[2] : NULL);
+	launcher_start();
 	mlog("core %s; the game %s; settings %s", user_io_get_core_name(), g_game, g_cfg);
 	for (int i = 0; i < 64; i++)
 	{
