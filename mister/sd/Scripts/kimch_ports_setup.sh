@@ -1,0 +1,262 @@
+#!/bin/bash
+# kimch_ports_setup.sh: sets up every one of sb's MiSTer ports found on the SD card, with nothing but MiSTer's own menu.
+# Every port's zip carries this same file as Scripts/kimch_ports_setup.sh (the newest copy may replace an older one on
+# unzipping: each copy handles any mix of the ports). Run it from MiSTer's menu: Scripts > kimch_ports_setup, once after
+# unzipping one or more ports (and again after picking another MiSTer ini, or after copying a newer zip over a port).
+#
+# A port is a game folder games/<port>/ with a ports_setup.txt in it (the port's description, read here):
+#   NAME   the menu entry's name                       SETS  its MiSTer ini section(s) (the core name / setname)
+#   KIND   pinedra: _Ports/<NAME>.mgl runs Pinedra Collection's core under the setname; rbf: the port's own core(s)
+#          in <folder>/core/, put into the menu folder that holds an older copy (_Other for installs before), else
+#          into _Ports
+#   MAIN   the main program MiSTer runs for the section (main=; relative to the folder: ../../MiSTer_X at the top)
+#   PROG   (pinedra) the program launcher.sh starts       NEEDS  files the port cannot run without
+#   OLD_SCRIPTS  Scripts/ files of an install before (one setup script a port): taken out
+#   port_check / old_routes / files_note: the port's own steps, if it has any
+# For every port found: the menu entry, and the section [SET] main=<MAIN> in the ini MiSTer uses now. That ini is
+# changed only when a section is missing or names another main program, and then copied once first
+# (<ini>.kimch_ports_setup-<date>.bak). A port with something missing is named with what to do; the others are set up.
+# Nothing is put in Pinedra's folder and nothing runs at boot.
+VERSION=20261213
+FAT=${PORTS_SETUP_FAT:-/media/fat}     # (another root only for a test on a PC)
+COLL="pinedra/config/Pinedra Collection"     # Pinedra Collection's core: the GPU clock its Settings choose
+WORK=/tmp/ports_setup.$$
+mkdir -p "$WORK" || { echo "kimch_ports_setup: /tmp is not writable"; exit 1; }
+trap 'rm -rf "$WORK"' EXIT
+
+say() { echo "$*"; }
+
+# The ini MiSTer uses now: its number is kept in memory (Main_MiSTer user_io.cpp altcfg(): bytes 34 99 BA <n> at
+# 0x1FFFFF04), 0 = MiSTer.ini, 1-3 = the MiSTer_*.ini files at the card's top, 4 and on = INI/*.ini (cfg.cpp
+# cfg_get_name). Main_MiSTer from 2026-11-21 on (with the INI folder) sorts all the top ones and takes the first 3;
+# the ones before take the first 3 the folder lists and sort those: the same with up to 3 such files.
+lower_sort() { while IFS= read -r f; do printf '%s\t%s\n' "$(printf '%s' "$f" | tr 'A-Z' 'a-z')" "$f"; done |
+    LC_ALL=C sort | cut -f2-; }
+top_inis() {
+    local all n
+    all=$(cd "$FAT" && find . -maxdepth 1 -type f -iname 'MiSTer_*.ini' | sed 's#^\./##')
+    n=$(printf '%s' "$all" | grep -c .)
+    if [ "$n" -le 3 ] || [ -d "$FAT/INI" ] || strings -n 3 "$FAT/MiSTer" 2> /dev/null | grep -qx INI; then
+        printf '%s\n' "$all" | grep . | lower_sort | head -n 3
+    else
+        printf '%s\n' "$all" | grep . | head -n 3 | lower_sort
+    fi
+}
+active_ini() {
+    local w n
+    w=$(devmem 0x1FFFFF04 32 2> /dev/null | tr 'a-z' 'A-Z')
+    n=0
+    case "$w" in 0X??BA9934) n=$((16#${w:2:2})) ;; esac
+    if [ "$n" -eq 0 ]; then echo MiSTer.ini; return; fi
+    if [ "$n" -le 3 ]; then
+        top_inis | sed -n "${n}p"
+        return
+    fi
+    [ -d "$FAT/INI" ] && (cd "$FAT/INI" && find . -maxdepth 1 -type f -iname '*.ini' | sed 's#^\./#INI/#') |
+        lower_sort | sed -n "$((n - 3))p"
+}
+
+# a file written only when its content changes: put_file <path> (content on stdin)
+put_file() {
+    cat > "$WORK/put" || return 1
+    cmp -s "$WORK/put" "$1" && return 0
+    cp "$WORK/put" "$1.new" && mv "$1.new" "$1"
+}
+
+# --- rbf ports: the core files ---------------------------------------------------------------------------------
+# a core's family: its name without the date (3S-ARM_20261021.rbf -> 3S-ARM; an undated 3S-ARM.rbf is the same
+# core, older than any dated one)
+rbf_base() { local b=${1%.rbf}; case "$b" in *_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) b=${b%_*} ;; esac; echo "$b"; }
+rbf_date() { local b=${1%.rbf}; case "$b" in *_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) echo "${b##*_}" ;; *) echo 00000000 ;; esac; }
+# the menu folders (/media/fat/_*, one level of _* below) holding a core of the family; favourites (_@...) not
+menu_dirs_with() {
+    local base=$1 f n a b c
+    find "$FAT" -mindepth 2 -maxdepth 3 -type f -name '*.rbf' -path "$FAT/_*" 2> /dev/null | while IFS= read -r f; do
+        IFS=/ read -r a b c <<< "${f#$FAT/}"
+        case "$a" in _@*) continue ;; esac
+        if [ -n "$c" ]; then case "$b" in _@*) continue ;; _*) ;; *) continue ;; esac; fi
+        n=$(basename "$f")
+        [ "$(rbf_base "$n")" = "$base" ] && dirname "$f"
+    done | sort -u
+}
+install_core() {     # <our core file>: into every menu folder with an older copy (that copy out), else into _Ports
+    local ours=$1 n base date d f fn have newest dirs
+    n=$(basename "$ours"); base=$(rbf_base "$n"); date=$(rbf_date "$n")
+    dirs=$(menu_dirs_with "$base")
+    if [ -z "$dirs" ]; then
+        mkdir -p "$FAT/_Ports" && cp "$ours" "$FAT/_Ports/$n.new" && mv "$FAT/_Ports/$n.new" "$FAT/_Ports/$n" ||
+            return 1
+        say "  core $n put in _Ports"
+        return 0
+    fi
+    printf '%s\n' "$dirs" | while IFS= read -r d; do
+        newest=00000000
+        for f in "$d"/*.rbf; do
+            fn=$(basename "$f")
+            [ "$(rbf_base "$fn")" = "$base" ] || continue
+            [ "$(rbf_date "$fn")" \> "$newest" ] && newest=$(rbf_date "$fn")
+        done
+        if [ "$newest" \> "$date" ]; then
+            say "  core ${d#$FAT/}: a newer $base than $n is there, kept"
+        elif [ -f "$d/$n" ] && cmp -s "$ours" "$d/$n"; then
+            say "  core $n in ${d#$FAT/} already"
+        else
+            cp "$ours" "$d/$n.new" && mv "$d/$n.new" "$d/$n" || exit 1
+            for f in "$d"/*.rbf; do      # the older copies: MiSTer's menu would show the core twice
+                fn=$(basename "$f")
+                [ "$fn" != "$n" ] && [ "$(rbf_base "$fn")" = "$base" ] && rm -f "$f" && say "  core ${d#$FAT/}/$fn: older, taken out"
+            done
+            say "  core $n put in ${d#$FAT/} (where it was)"
+        fi
+    done
+}
+
+# --- one port (run in a subshell: its description's names stay its own) -----------------------------------------
+# prints its ini wants to $WORK/ini ("SET<tab>main=..."), its result to $WORK/result
+one_port() {
+    HERE=$1
+    local p f
+    unset NAME KIND SETS MAIN PROG NEEDS OLD_SCRIPTS FORMAT
+    port_check() { return 0; }
+    old_routes() { :; }
+    files_note() { :; }
+    NAME=$(basename "$HERE")
+    notup() { echo "$NAME is NOT set up: $*" >> "$WORK/result"; say "  NOT set up: $*"; exit 1; }
+    . "$HERE/ports_setup.txt" || notup "$HERE/ports_setup.txt could not be read"
+    NAME=${NAME:-$(basename "$HERE")}
+    say "$NAME ($HERE)"
+    [ "${FORMAT:-1}" -le 1 ] 2> /dev/null || notup "its ports_setup.txt is newer than this Scripts/kimch_ports_setup.sh: copy the newest port zip's Scripts folder over it"
+    case $HERE in *' '*) notup "the folder's path has a space: $HERE" ;; esac
+    [ ${#SETS[@]} -ge 1 ] && [ -n "${MAIN:-}" ] || notup "$HERE/ports_setup.txt names no section or main program"
+    case $MAIN in /*) p=$MAIN ;; *) p=$HERE/$MAIN ;; esac
+    p=$(cd "$(dirname "$p")" 2> /dev/null && pwd)/$(basename "$p")      # ../../MiSTer_X: the card's top
+    case $p in "$FAT"/*) ;; *) notup "its main program $p is not on the SD card" ;; esac
+    for f in ${NEEDS:-} ; do
+        [ -f "$HERE/$f" ] || notup "$HERE/$f is missing: copy the whole $(basename "$HERE") folder from the zip again."
+    done
+    [ -f "$p" ] || notup "$p is missing: copy it from the zip again."
+    chmod +x "$p" $(for f in ${NEEDS:-}; do echo "$HERE/$f"; done) 2> /dev/null
+    port_check || notup "see above"
+    case ${KIND:-pinedra} in
+    pinedra)
+        [ -f "$FAT/$COLL.rbf" ] || notup "Pinedra Collection is not installed (its core $FAT/$COLL.rbf is missing).
+  Install Pinedra Collection 20261213c or later first (github.com/pinedra-collection/collection), then run this again."
+        printf '%s|%s\n' "${SETS[0]}" "$PROG" | put_file "$HERE/launcher.txt" || notup "$HERE/launcher.txt could not be written"
+        # an install before 2026-12-14: its boot line and boot daemon (they started the game)
+        if [ -x "$HERE/launcher.sh" ]; then
+            "$HERE/launcher.sh" --stop > /dev/null 2>&1
+            "$HERE/launcher.sh"
+            grep -qF "[pinedra-port $HERE]" "$FAT/linux/user-startup.sh" 2> /dev/null &&
+                notup "the old line in linux/user-startup.sh could not be taken out"
+        fi
+        old_routes
+        # the menu entry: Pinedra Collection's core under our name (MiSTer keeps the pad's mapping, the OSD's
+        # settings and the ini section by it)
+        mkdir -p "$FAT/_Ports"
+        printf '%s\n' '<mistergamedescription>' "  <rbf>$COLL</rbf>" "  <setname same_dir=\"1\">${SETS[0]}</setname>" \
+            '</mistergamedescription>' | put_file "$FAT/_Ports/$NAME.mgl" || notup "_Ports/$NAME.mgl could not be written"
+        say "  menu entry _Ports/$NAME"
+        ENTRY="_Ports > $NAME"
+        ;;
+    rbf)
+        ls "$HERE"/core/*.rbf > /dev/null 2>&1 || notup "$HERE/core has no core (.rbf): copy the whole folder from the zip again."
+        old_routes
+        : > "$WORK/entry"
+        for f in "$HERE"/core/*.rbf; do
+            install_core "$f" || notup "the core $(basename "$f") could not be put in the menu"
+            menu_dirs_with "$(rbf_base "$(basename "$f")")" | sed "s#^$FAT/##" >> "$WORK/entry"
+        done
+        ENTRY="$NAME, in the menu's $(sort -u "$WORK/entry" | sed 's/^_//' | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
+        ;;
+    *) notup "its ports_setup.txt has KIND=$KIND, which this Scripts/kimch_ports_setup.sh does not know: copy the newest port zip's Scripts folder over it" ;;
+    esac
+    for f in "${SETS[@]}"; do printf '%s\tmain=%s\n' "$f" "${p#$FAT/}" >> "$WORK/ini"; done
+    # the setup script of an install before (Scripts/<port>_setup.sh): this one does its work now
+    for f in ${OLD_SCRIPTS:-}; do
+        [ -f "$FAT/Scripts/$f" ] && grep -qF "$HERE/" "$FAT/Scripts/$f" && rm -f "$FAT/Scripts/$f" &&
+            say "  Scripts/$f (the setup of an install before) taken out"
+    done
+    files_note
+    echo "$NAME is set up: $ENTRY" >> "$WORK/result"
+}
+
+say "kimch_ports_setup $VERSION: sb's MiSTer ports on this SD card"
+# a copy of this script under its first name (Scripts/ports_setup.sh, test builds of 2026-12-13): out
+grep -qs "sets up every one of sb's MiSTer ports" "$FAT/Scripts/ports_setup.sh" && rm -f "$FAT/Scripts/ports_setup.sh" &&
+    say "Scripts/ports_setup.sh (this script's first name) taken out"
+say
+n=0
+for d in "$FAT"/games/*/; do
+    d=${d%/}
+    [ -f "$d/ports_setup.txt" ] || continue
+    n=$((n + 1))
+    ( one_port "$d" )
+    say
+done
+if [ $n -eq 0 ]; then
+    say "No port found: unzip a port's zip onto the SD card's top first (its games/<port> folder with ports_setup.txt)."
+    exit 1
+fi
+
+# the ini MiSTer uses now: each port's section [SET] with its main=, one copy of the ini first if anything changes
+if [ -s "$WORK/ini" ]; then
+    INI=$(active_ini)
+    if [ -z "$INI" ]; then
+        say "The ini MiSTer uses now was not found (MiSTer's ini choice $(devmem 0x1FFFFF04 32 2> /dev/null)): no section added."
+        echo "No port's MiSTer ini section was added." >> "$WORK/result"
+    else
+        P=$FAT/$INI
+        crlf=; [ -f "$P" ] && grep -q $'\r$' "$P" && crlf=$'\r'
+        [ -f "$P" ] && cp "$P" "$WORK/ini.cur" || : > "$WORK/ini.cur"
+        changed=
+        while IFS=$'\t' read -r set line; do
+            have=$(awk -v s="[$set]" '{ sub(/\r$/, "") } /^\[/ { in_s = (tolower($0) == tolower(s)) }
+                in_s && /^[ \t]*main[ \t]*=/ { print }' "$WORK/ini.cur")
+            if [ "$(printf '%s\n' "$have" | tr -d ' \t' | grep -c .)" -eq 1 ] &&
+                [ "$(printf '%s' "$have" | tr -d ' \t')" = "$(printf '%s' "$line" | tr -d ' \t')" ]; then
+                say "$INI has [$set] already."
+                continue
+            fi
+            if [ -n "$have" ]; then
+                # the section is there with another main= (an old path): its main= lines out, ours below its name
+                awk -v s="[$set]" -v line="$line" -v cr="$crlf" '
+                    { t = $0; sub(/\r$/, "", t) }
+                    /^\[/ { in_s = (tolower(t) == tolower(s)) }
+                    in_s && t ~ /^[ \t]*main[ \t]*=/ { next }
+                    { print }
+                    in_s && tolower(t) == tolower(s) && !done { print line cr; done = 1 }' "$WORK/ini.cur" > "$WORK/ini.next"
+                say "[$set] in $INI set to $line."
+            elif awk -v s="[$set]" '{ sub(/\r$/, ""); sub(/[ \t]+$/, "") } tolower($0) == tolower(s) { f = 1 } END { exit !f }' "$WORK/ini.cur"; then
+                # the section is there without a main=: ours below its name
+                awk -v s="[$set]" -v line="$line" -v cr="$crlf" '
+                    { t = $0; sub(/\r$/, "", t); print }
+                    /^\[/ && tolower(t) == tolower(s) && !done { print line cr; done = 1 }' "$WORK/ini.cur" > "$WORK/ini.next"
+                say "[$set] in $INI: $line added."
+            else
+                { cat "$WORK/ini.cur"; [ -s "$WORK/ini.cur" ] && [ -n "$(tail -c 1 "$WORK/ini.cur")" ] && printf '%s\n' "$crlf"
+                  printf '%s\n' "$crlf" "[$set]$crlf" "$line$crlf"; } > "$WORK/ini.next"
+                say "[$set] added to $INI."
+            fi
+            mv "$WORK/ini.next" "$WORK/ini.cur"
+            changed=1
+        done < "$WORK/ini"
+        if [ -n "$changed" ]; then
+            ok=1
+            if [ -f "$P" ]; then
+                b="$P.kimch_ports_setup-$(date +%Y%m%d-%H%M%S).bak"      # not .ini at the end: never an ini of its own
+                cp -p "$P" "$b" && say "$INI kept as $(basename "$b") (its state before)." || ok=
+            fi
+            if [ -n "$ok" ] && cp "$WORK/ini.cur" "$P.new" && mv "$P.new" "$P"; then
+                say "$INI is the ini MiSTer uses now: its sections are set."
+            else
+                say "$INI could NOT be written: no section added."
+                echo "No port's MiSTer ini section was added ($INI could not be written)." >> "$WORK/result"
+            fi
+        fi
+    fi
+fi
+sync
+say
+say "== kimch_ports_setup done"
+cat "$WORK/result" 2> /dev/null
+say "(Using another MiSTer ini later? Pick that ini in MiSTer's menu first, then run Scripts > kimch_ports_setup again.)"
