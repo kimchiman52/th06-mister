@@ -36,9 +36,13 @@
 namespace FieldLock
 {
 #if defined(__arm__) && defined(__linux__)
-// the swap this long before a take: the core's frame (1 to 15 ms here) is then finished by the take after, never by
-//   that one, so each frame is taken by exactly one field
-static const double kBeforeUs = 3000.0;
+// the swap this long before a take: shorter than any frame the core draws after a swap (about 1 ms at the least: a
+//   frame that clears sweeps every tile; the lock holds the swap within about 0.5 ms of its place), so every frame is
+//   finished after that take and shown by the next one, never by that one. Measured on the board (tateHitch): at
+//   3 ms the light frames the core draws in 2 to 3.5 ms finished right at the take, some before it and some after,
+//   each change a field shown twice and a frame never shown (turned stage 6: 19 of them, most turned frames were that
+//   light; normal: 1); at 0.5 ms none can. The frame is shown 0.5 ms + a field after its swap (was 3 ms + a field)
+static const double kBeforeUs = 500.0;
 static const double kGain = 0.05;        // of the swap's distance from its place taken back each frame
 static const double kStepUs = 150.0;     // at most this much of a frame's time, either way
 static const double kStaleUs = 1000000.0; // a model not brought up to date for this long is not used
