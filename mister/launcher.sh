@@ -116,6 +116,11 @@ if [ $# -gt 0 ]; then
     kill -9 "$@" 2> /dev/null
 fi
 blank_screen
+# MiSTer starts one main program from another with the same environment (Main_MiSTer app_restart): after a game whose
+# main program sets SDL's for itself (MiSTer_SonicMania and MiSTer_3S-ARM: SDL_VIDEODRIVER=dummy ...), the next main program
+# and so this game got it, and an SDL game then had no video ("Direct3D ... failed" in Touhou's log.txt): SDL's
+# settings out (the game's start script sets its own)
+for v in $(env | sed -n 's/^\(SDL_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 log "starting $prog on $name"
 note=/tmp/pnd-gone.$$     # the driver notes there that the core went away
 rm -f "$note"

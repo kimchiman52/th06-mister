@@ -1,0 +1,14 @@
+# ports_setup.txt: what Scripts/kimch_ports_setup.sh (MiSTer menu: Scripts > kimch_ports_setup, the same file in each of
+# sb's port zips) sets up for this game folder. Read by it (bash); see its header for the names.
+FORMAT=1
+NAME="Touhou 6"
+KIND=pinedra
+SETS=(TH06)
+MAIN=MiSTer_TH06
+PROG=th06-mister.sh
+NEEDS="launcher.sh th06-mister.sh th06 MiSTer_TH06"
+OLD_SCRIPTS="th06_setup.sh"
+files_note() {
+    ls "$HERE"/紅魔郷*.DAT > /dev/null 2>&1 ||
+        say "  Still to do: copy your Touhou 6 v1.02h files (紅魔郷*.DAT and the bgm folder) into games/th06."
+}
