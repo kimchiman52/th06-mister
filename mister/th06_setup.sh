@@ -6,7 +6,7 @@
 #   紅魔郷*.DAT, bgm/*.wav            the game's 1.02h files (the player's own)
 #   NotoSansCJK-Regular.ttc         the font (OFL, fonts/LICENSE-NotoSansCJK.txt)
 #   lib/                            Pinedra's runtime: libGL.so.1 (the driver), libSDL2-2.0.so.0, libSDL2_image-2.0.so.0
-#   core/TH06_<date>.rbf            a copy of the Pinedra core the driver goes with
+#   core/TH06_<date>.rbf            optional: a copy of the Pinedra core the driver goes with, used only without Pinedra Collection
 #   launcher.sh                     the SDK's daemon, standalone/launcher.sh, unchanged: at each core load
 #                                   (/tmp/CORENAME) it starts the program launcher.txt names for that name; status 0 ->
 #                                   MiSTer's menu, 75 -> nothing (another core was loaded); its log, with the game's
@@ -30,7 +30,8 @@ MENU_DIR=${TH06_MENU_DIR:-$FAT/_Ports}
 NAME=${TH06_MENU_NAME:-Touhou 6}
 SET=${TH06_SETNAME:-TH06}
 MGL=$MENU_DIR/$NAME.mgl
-CORE=${HERE#$FAT/}/core/TH06
+OWN=${HERE#$FAT/}/core/TH06
+COLL="pinedra/config/Pinedra Collection"     # Pinedra Collection's core: the GPU clock its Settings choose
 STARTUP=$FAT/linux/user-startup.sh
 TAG="[pinedra-port $HERE]"              # the SDK setup's tag: its --off and this one find the same line
 
@@ -44,7 +45,11 @@ if [ "${1:-}" = --off ]; then
 fi
 case $HERE in "$FAT"/*) ;; *) echo "$HERE is not below $FAT"; exit 1 ;; esac
 case $HERE in *' '*) echo "$HERE has a space"; exit 1 ;; esac
-{ [ -f "$FAT/$CORE.rbf" ] || [ -n "$(ls "$FAT/$CORE"_*.rbf 2> /dev/null)" ]; } || { echo "no core $FAT/$CORE[_YYYYMMDD].rbf (a copy of the SDK's Pinedra core)"; exit 1; }
+# the core: Pinedra Collection's when it is installed (its daemon starts nothing for our name: not in its tables), else
+# this folder's own copy of the SDK's core, core/TH06[_YYYYMMDD].rbf
+if [ -f "$FAT/$COLL.rbf" ]; then CORE=$COLL
+elif [ -f "$FAT/$OWN.rbf" ] || [ -n "$(ls "$FAT/$OWN"_*.rbf 2> /dev/null)" ]; then CORE=$OWN
+else echo "no Pinedra core: install Pinedra Collection (github.com/pinedra-collection/collection), or put a copy of the SDK's core/Pinedra SDK.rbf at $FAT/$OWN.rbf"; exit 1; fi
 [ -f "$HERE/launcher.sh" ] || { echo "no $HERE/launcher.sh (the SDK's standalone/launcher.sh)"; exit 1; }
 [ -f "$HERE/th06-mister.sh" ] && [ -f "$HERE/th06" ] || { echo "no th06 / th06-mister.sh in $HERE"; exit 1; }
 chmod +x "$HERE/launcher.sh" "$HERE/th06-mister.sh" "$HERE/th06"
