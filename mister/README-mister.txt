@@ -14,7 +14,7 @@ NEEDS: a MiSTer (DE10-Nano) with Pinedra Collection 20261213c or later installed
 3. ONCE: in the MiSTer menu open Scripts and pick kimch_ports_setup. It shows "Touhou 6 is set up"
    (press a button to go back). It adds the game's line to the MiSTer ini you use (a copy of the
    ini is kept beside it) and makes the menu entry.
-   If you unzipped more than one of these games, this one pick sets them all up.
+   It sets up all of kimchiman52's ports on the card at once.
 
 4. PLAY: pick _Ports > Touhou 6 in the MiSTer menu.
 
