@@ -154,7 +154,7 @@ one_port() {
         # an install before 2026-12-14: its boot line and boot daemon (they started the game)
         if [ -x "$HERE/launcher.sh" ]; then
             lp=$(cat "/tmp/pnd-launcher-$(printf '%s' "$HERE" | md5sum | cut -c1-8).lock" 2> /dev/null)
-            [ -n "$lp" ] && tr '\0' ' ' < "/proc/$lp/cmdline" 2> /dev/null | grep -q launcher.sh &&
+            [ -n "$lp" ] && { tr '\0' ' ' < "/proc/$lp/cmdline"; } 2> /dev/null | grep -q launcher.sh &&
                 "$HERE/launcher.sh" --stop > /dev/null 2>&1
             "$HERE/launcher.sh"
             grep -qF "[pinedra-port $HERE]" "$FAT/linux/user-startup.sh" 2> /dev/null &&
