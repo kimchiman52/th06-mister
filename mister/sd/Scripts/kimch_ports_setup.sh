@@ -12,12 +12,14 @@
 #   MAIN   the main program MiSTer runs for the section (main=; relative to the folder: ../../MiSTer_X at the top)
 #   PROG   (pinedra) the program launcher.sh starts       NEEDS  files the port cannot run without
 #   OLD_SCRIPTS  Scripts/ files of an install before (one setup script a port): taken out
+#   OLD_CORES    (rbf) ("family|file") cores of a release before under another name: replaced like older dates
 #   port_check / old_routes / files_note: the port's own steps, if it has any
 # For every port found: the menu entry, and the section [SET] main=<MAIN> in the ini MiSTer uses now. That ini is
 # changed only when a section is missing or names another main program, and then copied once first
 # (<ini>.kimch_ports_setup-<date>.bak). A port with something missing is named with what to do; the others are set up.
 # Nothing is put in Pinedra's folder and nothing runs at boot.
 VERSION=20261213
+export LC_ALL=C     # bytes: a BOM, Japanese file names
 FAT=${PORTS_SETUP_FAT:-/media/fat}     # (another root only for a test on a PC)
 COLL="pinedra/config/Pinedra Collection"     # Pinedra Collection's core: the GPU clock its Settings choose
 WORK=/tmp/ports_setup.$$
@@ -67,16 +69,22 @@ put_file() {
 # a core's family: its name without the date (3S-ARM_20261021.rbf -> 3S-ARM; an undated 3S-ARM.rbf is the same
 # core, older than any dated one)
 rbf_base() { local b=${1%.rbf}; case "$b" in *_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) b=${b%_*} ;; esac; echo "$b"; }
+# the family of a file in the menu: OLD_CORES (ports_setup.txt: "family|file name" of a release before, e.g.
+# "Sonic_Mania|Sonic Mania.rbf") first, else rbf_base
+fam() { local e; for e in "${OLD_CORES[@]}"; do [ "$1" = "${e#*|}" ] && { echo "${e%%|*}"; return; }; done; rbf_base "$1"; }
+where() { if [ "$1" = "$FAT" ]; then echo "the card's top"; else echo "${1#$FAT/}"; fi; }
 rbf_date() { local b=${1%.rbf}; case "$b" in *_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) echo "${b##*_}" ;; *) echo 00000000 ;; esac; }
-# the menu folders (/media/fat/_*, one level of _* below) holding a core of the family; favourites (_@...) not
+# the menu folders (the card's top, /media/fat/_*, one level of _* below) holding a core of the family; favourites
+# (_@...) not
 menu_dirs_with() {
     local base=$1 f n a b c
-    find "$FAT" -mindepth 2 -maxdepth 3 -type f -name '*.rbf' -path "$FAT/_*" 2> /dev/null | while IFS= read -r f; do
+    { find "$FAT" -maxdepth 1 -type f -name '*.rbf' ! -name menu.rbf
+      find "$FAT" -mindepth 2 -maxdepth 3 -type f -name '*.rbf' -path "$FAT/_*"; } 2> /dev/null | while IFS= read -r f; do
         IFS=/ read -r a b c <<< "${f#$FAT/}"
         case "$a" in _@*) continue ;; esac
         if [ -n "$c" ]; then case "$b" in _@*) continue ;; _*) ;; *) continue ;; esac; fi
         n=$(basename "$f")
-        [ "$(rbf_base "$n")" = "$base" ] && dirname "$f"
+        [ "$(fam "$n")" = "$base" ] && dirname "$f"
     done | sort -u
 }
 install_core() {     # <our core file>: into every menu folder with an older copy (that copy out), else into _Ports
@@ -93,20 +101,20 @@ install_core() {     # <our core file>: into every menu folder with an older cop
         newest=00000000
         for f in "$d"/*.rbf; do
             fn=$(basename "$f")
-            [ "$(rbf_base "$fn")" = "$base" ] || continue
+            [ "$(fam "$fn")" = "$base" ] || continue
             [ "$(rbf_date "$fn")" \> "$newest" ] && newest=$(rbf_date "$fn")
         done
         if [ "$newest" \> "$date" ]; then
-            say "  core ${d#$FAT/}: a newer $base than $n is there, kept"
+            say "  core $(where "$d"): a newer $base than $n is there, kept"
         elif [ -f "$d/$n" ] && cmp -s "$ours" "$d/$n"; then
-            say "  core $n in ${d#$FAT/} already"
+            say "  core $n in $(where "$d") already"
         else
             cp "$ours" "$d/$n.new" && mv "$d/$n.new" "$d/$n" || exit 1
             for f in "$d"/*.rbf; do      # the older copies: MiSTer's menu would show the core twice
                 fn=$(basename "$f")
-                [ "$fn" != "$n" ] && [ "$(rbf_base "$fn")" = "$base" ] && rm -f "$f" && say "  core ${d#$FAT/}/$fn: older, taken out"
+                [ "$fn" != "$n" ] && [ "$(fam "$fn")" = "$base" ] && rm -f "$f" && say "  core $(where "$d")/$fn: older, taken out"
             done
-            say "  core $n put in ${d#$FAT/} (where it was)"
+            say "  core $n put in $(where "$d") (where it was)"
         fi
     done
 }
@@ -116,7 +124,8 @@ install_core() {     # <our core file>: into every menu folder with an older cop
 one_port() {
     HERE=$1
     local p f
-    unset NAME KIND SETS MAIN PROG NEEDS OLD_SCRIPTS FORMAT
+    unset NAME KIND SETS MAIN PROG NEEDS OLD_SCRIPTS OLD_CORES FORMAT
+    OLD_CORES=()
     port_check() { return 0; }
     old_routes() { :; }
     files_note() { :; }
@@ -144,7 +153,9 @@ one_port() {
         printf '%s|%s\n' "${SETS[0]}" "$PROG" | put_file "$HERE/launcher.txt" || notup "$HERE/launcher.txt could not be written"
         # an install before 2026-12-14: its boot line and boot daemon (they started the game)
         if [ -x "$HERE/launcher.sh" ]; then
-            "$HERE/launcher.sh" --stop > /dev/null 2>&1
+            lp=$(cat "/tmp/pnd-launcher-$(printf '%s' "$HERE" | md5sum | cut -c1-8).lock" 2> /dev/null)
+            [ -n "$lp" ] && tr '\0' ' ' < "/proc/$lp/cmdline" 2> /dev/null | grep -q launcher.sh &&
+                "$HERE/launcher.sh" --stop > /dev/null 2>&1
             "$HERE/launcher.sh"
             grep -qF "[pinedra-port $HERE]" "$FAT/linux/user-startup.sh" 2> /dev/null &&
                 notup "the old line in linux/user-startup.sh could not be taken out"
@@ -164,9 +175,9 @@ one_port() {
         : > "$WORK/entry"
         for f in "$HERE"/core/*.rbf; do
             install_core "$f" || notup "the core $(basename "$f") could not be put in the menu"
-            menu_dirs_with "$(rbf_base "$(basename "$f")")" | sed "s#^$FAT/##" >> "$WORK/entry"
+            menu_dirs_with "$(rbf_base "$(basename "$f")")" | sed "s#^$FAT/##; s#^$FAT\$#card's top#" >> "$WORK/entry"
         done
-        ENTRY="$NAME, in the menu's $(sort -u "$WORK/entry" | sed 's/^_//' | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
+        ENTRY="$NAME, in the menu: $(sort -u "$WORK/entry" | sed 's/^_//' | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
         ;;
     *) notup "its ports_setup.txt has KIND=$KIND, which this Scripts/kimch_ports_setup.sh does not know: copy the newest port zip's Scripts folder over it" ;;
     esac
@@ -198,53 +209,58 @@ if [ $n -eq 0 ]; then
     exit 1
 fi
 
-# the ini MiSTer uses now: each port's section [SET] with its main=, one copy of the ini first if anything changes
+# the ini MiSTer uses now: each port's section [SET] with its main=, one copy of the ini first if anything changes.
+# Read as Main_MiSTer cfg.cpp reads an ini: a CR and a BOM count for nothing, a section's name is the text between
+# '[' and the first ']' (ini_get_section), names and keys compare without case, a value ends at ';' and its blanks go
+# (ini_getline), the last main= of a section wins (ini_parse_var)
+AWKLIB='function sec(t,  i) { sub(/\r$/, "", t); if (NR == 1) sub(/^\357\273\277/, "", t)
+        if (t !~ /^\[/) return ""; t = substr(t, 2); i = index(t, "]"); return i ? tolower(substr(t, 1, i - 1)) : "" }
+    function hdr(t) { sub(/\r$/, "", t); if (NR == 1) sub(/^\357\273\277/, "", t); return t ~ /^\[/ }
+    function ismain(t) { sub(/\r$/, "", t); return tolower(t) ~ /^[ \t]*main[ \t]*=/ }
+    function val(t) { sub(/\r$/, "", t); sub(/^[^=]*=/, "", t); sub(/;.*/, "", t); gsub(/^[ \t]+|[ \t]+$/, "", t); return t }'
 if [ -s "$WORK/ini" ]; then
     INI=$(active_ini)
+    P=$FAT/$INI
     if [ -z "$INI" ]; then
         say "The ini MiSTer uses now was not found (MiSTer's ini choice $(devmem 0x1FFFFF04 32 2> /dev/null)): no section added."
         echo "No port's MiSTer ini section was added." >> "$WORK/result"
+    elif [ -f "$P" ] && ! cp "$P" "$WORK/ini.cur"; then
+        say "$INI could not be read: no section added."
+        echo "No port's MiSTer ini section was added ($INI could not be read)." >> "$WORK/result"
     else
-        P=$FAT/$INI
-        crlf=; [ -f "$P" ] && grep -q $'\r$' "$P" && crlf=$'\r'
-        [ -f "$P" ] && cp "$P" "$WORK/ini.cur" || : > "$WORK/ini.cur"
-        changed=
+        [ -f "$P" ] || : > "$WORK/ini.cur"
+        crlf=; grep -q $'\r$' "$WORK/ini.cur" && crlf=$'\r'
         while IFS=$'\t' read -r set line; do
-            have=$(awk -v s="[$set]" '{ sub(/\r$/, "") } /^\[/ { in_s = (tolower($0) == tolower(s)) }
-                in_s && /^[ \t]*main[ \t]*=/ { print }' "$WORK/ini.cur")
-            if [ "$(printf '%s\n' "$have" | tr -d ' \t' | grep -c .)" -eq 1 ] &&
-                [ "$(printf '%s' "$have" | tr -d ' \t')" = "$(printf '%s' "$line" | tr -d ' \t')" ]; then
+            want=${line#main=}
+            # the section's main= values, or "-" for the section with none; nothing when there is no such section
+            have=$(awk -v s="$set" "$AWKLIB"'
+                hdr($0) { in_s = (sec($0) == tolower(s)); if (in_s) { found = 1 } }
+                in_s && ismain($0) { last = val($0); n++ }
+                END { if (found) print (n ? last : "-") }' "$WORK/ini.cur")
+            if [ "$have" = "$want" ]; then
                 say "$INI has [$set] already."
                 continue
             fi
             if [ -n "$have" ]; then
-                # the section is there with another main= (an old path): its main= lines out, ours below its name
-                awk -v s="[$set]" -v line="$line" -v cr="$crlf" '
-                    { t = $0; sub(/\r$/, "", t) }
-                    /^\[/ { in_s = (tolower(t) == tolower(s)) }
-                    in_s && t ~ /^[ \t]*main[ \t]*=/ { next }
+                # the section is there: its main= lines out, ours below its name (the first such section)
+                awk -v s="$set" -v line="$line" -v cr="$crlf" "$AWKLIB"'
+                    hdr($0) { in_s = (sec($0) == tolower(s)) }
+                    in_s && ismain($0) { next }
                     { print }
-                    in_s && tolower(t) == tolower(s) && !done { print line cr; done = 1 }' "$WORK/ini.cur" > "$WORK/ini.next"
-                say "[$set] in $INI set to $line."
-            elif awk -v s="[$set]" '{ sub(/\r$/, ""); sub(/[ \t]+$/, "") } tolower($0) == tolower(s) { f = 1 } END { exit !f }' "$WORK/ini.cur"; then
-                # the section is there without a main=: ours below its name
-                awk -v s="[$set]" -v line="$line" -v cr="$crlf" '
-                    { t = $0; sub(/\r$/, "", t); print }
-                    /^\[/ && tolower(t) == tolower(s) && !done { print line cr; done = 1 }' "$WORK/ini.cur" > "$WORK/ini.next"
-                say "[$set] in $INI: $line added."
+                    in_s && hdr($0) && !done { print line cr; done = 1 }' "$WORK/ini.cur" > "$WORK/ini.next"
+                if [ "$have" = - ]; then say "[$set] in $INI: $line added."; else say "[$set] in $INI set to $line."; fi
             else
                 { cat "$WORK/ini.cur"; [ -s "$WORK/ini.cur" ] && [ -n "$(tail -c 1 "$WORK/ini.cur")" ] && printf '%s\n' "$crlf"
                   printf '%s\n' "$crlf" "[$set]$crlf" "$line$crlf"; } > "$WORK/ini.next"
                 say "[$set] added to $INI."
             fi
             mv "$WORK/ini.next" "$WORK/ini.cur"
-            changed=1
         done < "$WORK/ini"
-        if [ -n "$changed" ]; then
+        if { [ -f "$P" ] && ! cmp -s "$WORK/ini.cur" "$P"; } || { [ ! -f "$P" ] && [ -s "$WORK/ini.cur" ]; }; then
             ok=1
             if [ -f "$P" ]; then
                 b="$P.kimch_ports_setup-$(date +%Y%m%d-%H%M%S).bak"      # not .ini at the end: never an ini of its own
-                cp -p "$P" "$b" && say "$INI kept as $(basename "$b") (its state before)." || ok=
+                cp "$P" "$b" && cmp -s "$P" "$b" && say "$INI kept as $(basename "$b") (its state before)." || ok=
             fi
             if [ -n "$ok" ] && cp "$WORK/ini.cur" "$P.new" && mv "$P.new" "$P"; then
                 say "$INI is the ini MiSTer uses now: its sections are set."
