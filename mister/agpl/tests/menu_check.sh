@@ -5,9 +5,12 @@
 #   th06 / th07: Button check, Orientation, the core's lines, Restart; on the core's Video page Vsync right after
 #     VSync follows, and the core's choices below it still reach the core's own options (its count of them);
 #   Animal Crossing (nookery): Volume, D-pad, Button check, then the core's lines; its Video page the core's own.
+# The keys on our settings lines as on the core's options (stock Main): A steps on, + on, - back, and left / right do
+# what they do on any line (the core page: the previous / next OSD page; a sub-page: left back, right nothing); shown
+# beside a core line of the same page.
 # The menu_extra lines are set in menu_render.cpp as each game's main program (main/*_main.cpp main()) sets them.
 # Seen red once with Vsync's placement after VSync follows broken (it went to the Video page's end, the choices below
-# VSync follows reached the wrong core options).
+# VSync follows reached the wrong core options), and with left / right stepping our lines (as thMenu first had it).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -67,6 +70,21 @@ video choice 6: core's 5
 video choice 7: core's 6
 video choice 8: core's 7
 video choice 9: core's 8
+key A     on choice 1: act 0 SELECT; drawn again
+key +     on choice 1: act 0 RIGHT; drawn again
+key -     on choice 1: act 0 LEFT; drawn again
+key left  on choice 1: act none; previous page (Misc)
+key right on choice 1: act none; next page (System)
+key A     on choice 2: act none; the core's line
+key +     on choice 2: act none; the core's line
+key -     on choice 2: act none; the core's line
+key left  on choice 2: act none; previous page (Misc)
+key right on choice 2: act none; next page (System)
+key A     on choice 5: act 0 SELECT; drawn again
+key +     on choice 5: act 0 RIGHT; drawn again
+key -     on choice 5: act 0 LEFT; drawn again
+key left  on choice 5: act none; drawn again, page left to choice 2
+key right on choice 5: act none; no change
 X
 want nookery <<'X'
 == core page (CORE)
@@ -113,5 +131,20 @@ video choice 5: core's 5
 video choice 6: core's 6
 video choice 7: core's 7
 video choice 8: core's 8
+key A     on choice 0: act 0 SELECT; drawn again
+key +     on choice 0: act 0 RIGHT; drawn again
+key -     on choice 0: act 0 LEFT; drawn again
+key left  on choice 0: act none; previous page (Misc)
+key right on choice 0: act none; next page (System)
+key A     on choice 3: act none; the core's line
+key +     on choice 3: act none; the core's line
+key -     on choice 3: act none; the core's line
+key left  on choice 3: act none; previous page (Misc)
+key right on choice 3: act none; next page (System)
+key A     on choice 4: act none; the core's line
+key +     on choice 4: act none; the core's line
+key -     on choice 4: act none; the core's line
+key left  on choice 4: act none; drawn again, page left to choice 3
+key right on choice 4: act none; no change
 X
 exit $bad

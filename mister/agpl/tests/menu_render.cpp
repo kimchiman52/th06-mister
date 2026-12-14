@@ -13,7 +13,14 @@
 #include <vector>
 #include "menu.h"
 
-enum { MENU_NONE1, MENU_COMMON1, MENU_GENERIC_MAIN2 = 99, MENU_GENERIC_MAIN3, MENU_SAVE_CHECK };
+enum { MENU_NONE1, MENU_COMMON1, MENU_MISC1, MENU_EXTRA1, MENU_GENERIC_MAIN1 = 98, MENU_GENERIC_MAIN2, MENU_GENERIC_MAIN3,
+	MENU_SAVE_CHECK };
+static const char *state_name(int m)
+{
+	switch (m) { case MENU_NONE1: return "closed"; case MENU_COMMON1: return "next page (System)"; case MENU_MISC1: return "previous page (Misc)";
+	case MENU_EXTRA1: return "our page"; case MENU_GENERIC_MAIN1: return "drawn again"; case MENU_GENERIC_MAIN3: return "no change"; }
+	return "?";
+}
 #define STD_EXIT "            exit"
 #define STD_BACK "            back"
 #define OSD_ARROW_LEFT 1
@@ -50,7 +57,7 @@ struct sw_t { int dip_num; };
 static sw_t *arcade_sw() { static sw_t s{}; return &s; }
 static bool mra_pending_target(const char *) { return false; }
 struct mgl_item { int index, type, submenu; };
-struct mgl_struct { int done = 1, current = 0; mgl_item item[1]; };
+struct mgl_struct { int done = 1, current = 0, state = 0; mgl_item item[1]; };
 static mgl_struct mgl_s, *mgl = &mgl_s;
 static int is_x86() { return 0; }
 static int is_pcat286() { return 0; }
@@ -89,11 +96,42 @@ static void draw()
 	}
 }
 
+// the keys of one turn of the OSD's loop, as menu.cpp's HandleUI has them
+static int saved_menustate, core_line_key;
+
+static void keys(bool menu, bool back, bool select, bool minus, bool plus, bool left, bool right, bool recent)
+{
+	switch (menustate)
+	{
+#include "main3.inc"
+	}
+}
+
 static const char *v_orient() { return "normal"; }
 static const char *v_vsync() { return "off"; }
 static const char *v_volume() { return "100%"; }
 static const char *v_dpad() { return "control pad"; }
-static int act(int, int) { return MENU_EXTRA_DRAW; }
+static std::string acted;
+static int act(int row, int key)
+{
+	static const char *name[] = { "SELECT", "LEFT", "RIGHT", "OPEN", "BACK" };
+	acted = std::to_string(row) + " " + name[key];
+	return MENU_EXTRA_DRAW;
+}
+
+// one key (A, +, -, left or right) on the choice sub of the page drawn: what our line's act got, where the OSD went
+static void press(const char *k, uint32_t sub)
+{
+	int pg = page;
+	acted = "none";
+	core_line_key = 0;
+	menusub = sub;
+	menustate = MENU_GENERIC_MAIN3;
+	keys(false, false, !strcmp(k, "A"), !strcmp(k, "-"), !strcmp(k, "+"), !strcmp(k, "left"), !strcmp(k, "right"), false);
+	printf("key %-5s on choice %u: act %s; %s%s%s\n", k, sub, acted.c_str(), core_line_key ? "the core's line" : state_name(menustate),
+		page != pg ? ", page left" : "", page != pg ? (std::string(" to choice ") + std::to_string(menusub)).c_str() : "");
+	page = pg;
+}
 static int rows(char (*)[64], int, uint32_t *) { return 0; }
 
 static void show(const char *what)
@@ -149,5 +187,19 @@ int main(int argc, char **argv)
 	show("Video page");
 	for (uint32_t c = 0; c < menusub_last; c++)
 		printf("video choice %u: %s\n", c, extra_at(c) >= 0 ? menu_extra[extra_at(c)].label : (std::string("core's ") + std::to_string(extra_core_sub(c))).c_str());
+	// the keys on our settings: the first on the core page, then (th06 / th07) Vsync on the Video page; and on a core
+	// line below it for comparison
+	const char *k[] = { "A", "+", "-", "left", "right" };
+	uint32_t ours = g == "nookery" ? 0 : 1, core = g == "nookery" ? 3 : 2;
+	page = 0;
+	menustate = MENU_GENERIC_MAIN2;
+	draw();
+	for (const char *x : k) press(x, ours);
+	for (const char *x : k) press(x, core);
+	page = 1;
+	menusub_parent = core;
+	menustate = MENU_GENERIC_MAIN2;
+	draw();
+	for (const char *x : k) press(x, g == "nookery" ? 4 : 5);
 	return 0;
 }

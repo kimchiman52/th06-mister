@@ -196,7 +196,7 @@ index c23a742..8aed365 100644
  int map_confirm_event(int dev, const struct input_event *ev, bool menu_event);
  void map_advanced_key(struct input_event *ev, int dev, int map_skip);
 diff --git a/menu.cpp b/menu.cpp
-index a97e9e7..4c23eea 100644
+index a97e9e7..74f10b7 100644
 --- a/menu.cpp
 +++ b/menu.cpp
 @@ -194,6 +194,10 @@ enum MENU
@@ -356,21 +356,22 @@ index a97e9e7..4c23eea 100644
  
  			for (; entry < OsdGetSize() - 1; entry++) MenuWrite(entry, "", 0, 0);
  
-@@ -2599,6 +2708,13 @@ void HandleUI(void)
+@@ -2599,6 +2708,14 @@ void HandleUI(void)
  		{
  			menustate = MENU_NONE1;
  		}
-+		else if ((select || minus || plus || left || right) && mgl->done && extra_at(menusub) >= 0 && menu_extra[extra_at(menusub)].value)
++		else if ((select || minus || plus) && mgl->done && extra_at(menusub) >= 0 && menu_extra[extra_at(menusub)].value)
 +		{
-+			// a setting of the main program's own: changed in place, the page drawn again
-+			int key = select ? MENU_KEY_SELECT : (left || minus) ? MENU_KEY_LEFT : MENU_KEY_RIGHT;
++			// a setting of the main program's own, stepped as the core's options are: A on, + on, - back (left and
++			// right switch pages as on any line); the page drawn again
++			int key = select ? MENU_KEY_SELECT : minus ? MENU_KEY_LEFT : MENU_KEY_RIGHT;
 +			menu_extra[extra_at(menusub)].act(0, key);
 +			menustate = MENU_GENERIC_MAIN1;
 +		}
  		else if(back || (left && page) || (menusub == menusub_last && select))
  		{
  			if(!page) menustate = MENU_NONE1;
-@@ -2610,6 +2726,16 @@ void HandleUI(void)
+@@ -2610,6 +2727,16 @@ void HandleUI(void)
  				page = 0;
  			}
  		}
@@ -387,7 +388,7 @@ index a97e9e7..4c23eea 100644
  		else if (select || recent || minus || plus || !mgl->done)
  		{
  			if (!mgl->done)
-@@ -2633,6 +2759,13 @@ void HandleUI(void)
+@@ -2633,6 +2760,13 @@ void HandleUI(void)
  			}
  			else
  			{
@@ -401,7 +402,7 @@ index a97e9e7..4c23eea 100644
  				static char ext[256];
  				int h = 0, d = 0, inpage = !page;
  				uint32_t entry = 0;
-@@ -2805,7 +2938,7 @@ void HandleUI(void)
+@@ -2805,7 +2939,7 @@ void HandleUI(void)
  						{
  							page = p[1] - '0';
  							if (page < 1 || page > 9) page = 0;
@@ -410,7 +411,7 @@ index a97e9e7..4c23eea 100644
  							substrcpy(title, p, 1);
  							menustate = MENU_GENERIC_MAIN1;
  							menusub = 0;
-@@ -2917,6 +3050,8 @@ void HandleUI(void)
+@@ -2917,6 +3051,8 @@ void HandleUI(void)
  						menusub = 0;
  					}
  				}
@@ -419,7 +420,7 @@ index a97e9e7..4c23eea 100644
  			}
  		}
  		else if (right && !page)
-@@ -3799,6 +3934,79 @@ void HandleUI(void)
+@@ -3799,6 +3935,79 @@ void HandleUI(void)
  		break;
  
  
@@ -500,7 +501,7 @@ index a97e9e7..4c23eea 100644
  		helptext_idx = 0;
  		menumask = 0;
 diff --git a/menu.h b/menu.h
-index e478f1d..d2394e2 100644
+index e478f1d..5ee8129 100644
 --- a/menu.h
 +++ b/menu.h
 @@ -6,6 +6,40 @@
@@ -522,9 +523,9 @@ index e478f1d..d2394e2 100644
 +// core page's first lines, before the core's own; MENU_PLACE_BOTTOM the last lines before exit, after empty lines.
 +// in: the line is on the core's sub-page of that name ("Video") in place of its main page, right after the page's line
 +// named after (an option's name), or after the page's own lines when it has no such line (place not used there).
-+// value: the line is a setting of the main program's own, changed in place: drawn as the core's options are, "label:"
-+// and the value it returns; A and + / right call act(0, MENU_KEY_SELECT or MENU_KEY_RIGHT), - / left act(0,
-+// MENU_KEY_LEFT), and the line is drawn again (rows and title unused).
++// value: the line is a setting of the main program's own, changed in place: drawn and stepped as the core's options
++// are, "label:" and the value it returns; A calls act(0, MENU_KEY_SELECT), + act(0, MENU_KEY_RIGHT), - act(0,
++// MENU_KEY_LEFT), and the line is drawn again (left and right switch pages as on any line; rows and title unused).
 +// (After gibletto's menu_extra in his MiSTer main programs for MvC2 and CvS2, AGPL 3.0.)
 +enum { MENU_KEY_SELECT, MENU_KEY_LEFT, MENU_KEY_RIGHT, MENU_KEY_OPEN, MENU_KEY_BACK };
 +enum { MENU_EXTRA_STAY, MENU_EXTRA_DRAW, MENU_EXTRA_PAGE, MENU_EXTRA_CLOSE, MENU_EXTRA_MAX = 8 };
