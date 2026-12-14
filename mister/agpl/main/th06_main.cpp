@@ -2,12 +2,13 @@
 // gives it, "TH06"; MiSTer.ini's section for that name says main=<this program>). Main_MiSTer as it is, started the
 // same way, starting the game itself at its start (launcher.sh --core, launcher_start), and things of its own, taken from the
 // MBAACC port's MiSTer_MBAACC (port/mister/agpl/main/mbaacc_main.cpp):
-//   the core page's lines: Button check first, then the core's own lines (Pinedra's: its Video page), "Game settings"
-//     right after the core's Video line, and "Restart" on the last line above exit, which loads the core again as it
-//     was: the game starts anew;
-//   Game settings: vsync on or off, and the orientation (normal, ccw or cw: turned left or right for a monitor on its side: the
-//     game's tate layout), written to th06-mister.cfg beside this program, which the start script (th06-mister.sh)
-//     reads as the game starts: they apply at the next start (Restart);
+//   the core page's lines: Button check first, Orientation below it, then the core's own lines (Pinedra's: its Video
+//     page, where "Vsync" follows the core's "VSync follows"), and "Restart" on the last line above exit, which loads
+//     the core again as it was: the game starts anew;
+//   the game's settings, changed in place on their lines (A and right step on, left back): Orientation (normal, ccw
+//     or cw: turned left or right for a monitor on its side: the game's tate layout) and Vsync (on or off), written
+//     to th06-mister.cfg beside this program, which the start script (th06-mister.sh) reads as the game starts: they
+//     apply at the next start (Restart);
 //   the lines on a 15 kHz CRT: the Pinedra core's own OSD option "15 kHz lines" (its status bits [4:3]: 0 Auto,
 //     1 Interlaced, 2 Progressive) is the setting. Changed on the core's Video page it is written into the file's
 //     lines key (Interlaced 480i, Progressive 240p; Auto writes nothing), which the start script turns into PND_240P
@@ -96,7 +97,6 @@ void mlog(const char *fmt, ...)
 
 // ---- the settings file ----------------------------------------------------------------------------------------
 
-char g_said[32];                                // the last save's trouble, or ""
 const char *g_lines_opt;                        // the core's "15 kHz lines" status bits ("[4:3]"), or null
 uint32_t g_lines_set = ~0u;                     // the value we last gave them
 const char *g_analog_opt, *g_refresh_opt;       // the core's "Analog video" ("[2:1]") and "15 kHz refresh" ("[5]")
@@ -126,10 +126,9 @@ void settings_save(const char *key, const char *val)
 {
 	char text[8192], out[8400], tmp[4300];
 	cfg_read(text, sizeof text);
-	g_said[0] = 0;
 	if (cfg_set(text, key, val, out, sizeof out) < 0)
 	{
-		snprintf(g_said, sizeof g_said, "Not saved: the file is big");
+		mlog("settings: %s = %s not saved: the file is big", key, val);
 		return;
 	}
 	snprintf(tmp, sizeof tmp, "%s.new", g_cfg);
@@ -137,29 +136,15 @@ void settings_save(const char *key, const char *val)
 	int ok = f && fputs(out, f) >= 0;
 	if (f) ok = fflush(f) == 0 && fsync(fileno(f)) == 0 && ok, ok = fclose(f) == 0 && ok;
 	ok = ok && rename(tmp, g_cfg) == 0;
-	if (!ok)
-	{
-		snprintf(g_said, sizeof g_said, "Not saved: %.16s", strerror(errno));
-		unlink(tmp);
-	}
-	mlog("settings: %s = %s%s", key, val, ok ? "" : " (not saved)");
+	int err = errno;
+	if (!ok) unlink(tmp);
+	mlog("settings: %s = %s%s%s", key, val, ok ? "" : " not saved: ", ok ? "" : strerror(err));
 }
 
-void put_line(char *line, const char *left, const char *right)
-{
-	snprintf(line, 32, " %s", left);
-	int n = (int)strlen(line), r = (int)strlen(right);
-	if (n + r > 28) r = 28 - n > 0 ? 28 - n : 0;
-	while (n < 28 - r) line[n++] = ' ';
-	snprintf(line + n, 32 - n, "%.*s", r, right);
-}
+// ---- the lines ------------------------------------------------------------------------------------------------
 
-// ---- the pages ------------------------------------------------------------------------------------------------
-
-enum { ROW_VSYNC, ROW_SCREEN };
-
-// the screen key's values, in the order the row steps through them, and what the row shows
-// the row "Orientation": normal, ccw (turned left), cw (turned right); the file keeps its values (screen = left / right)
+// the screen key's values, in the order the line steps through them, and what the line shows
+// the line "Orientation": normal, ccw (turned left), cw (turned right); the file keeps its values (screen = left / right)
 const char *const kScreens[][2] = { { "normal", "normal" }, { "left", "ccw" }, { "right", "cw" } };
 
 int screen_now()
@@ -169,37 +154,21 @@ int screen_now()
 	return 0;
 }
 
-int settings_rows(char (*line)[64], int max, uint32_t *pick)
+const char *screen_value() { return kScreens[screen_now()][1]; }
+
+int screen_act(int, int key)
 {
-	int n = 0;
-	put_line(line[n++], "Vsync:", cfg_is("vsync", "on") ? "on" : "off");
-	put_line(line[n++], "Orientation:", kScreens[screen_now()][1]);
-	*pick = 1u << ROW_VSYNC | 1u << ROW_SCREEN;
-	const char *note[] = { "", " Applies at the next start", " (Restart, the last line).", "",
-	                       " 480i or 240p: the core's", " Video page, 15 kHz lines." };
-	for (size_t i = 0; i < sizeof note / sizeof note[0] && n < max; i++) snprintf(line[n++], 32, "%s", note[i]);
-	if (g_said[0] && n + 1 < max)
-	{
-		line[n++][0] = 0;
-		snprintf(line[n++], 32, " %s", g_said);
-	}
-	return n;
+	int i = screen_now();
+	i = key == MENU_KEY_LEFT ? (i + 2) % 3 : (i + 1) % 3;
+	settings_save("screen", kScreens[i][0]);
+	return MENU_EXTRA_DRAW;
 }
 
-int settings_act(int row, int key)
+const char *vsync_value() { return cfg_is("vsync", "on") ? "on" : "off"; }
+
+int vsync_act(int, int)
 {
-	if (key == MENU_KEY_OPEN || key == MENU_KEY_BACK)
-	{
-		g_said[0] = 0;
-		return MENU_EXTRA_STAY;
-	}
-	if (row == ROW_VSYNC) settings_save("vsync", cfg_is("vsync", "on") ? "off" : "on");
-	if (row == ROW_SCREEN)
-	{
-		int i = screen_now();
-		i = key == MENU_KEY_LEFT ? (i + 2) % 3 : (i + 1) % 3;
-		settings_save("screen", kScreens[i][0]);
-	}
+	settings_save("vsync", cfg_is("vsync", "on") ? "off" : "on");
 	return MENU_EXTRA_DRAW;
 }
 
@@ -433,7 +402,7 @@ int main(int argc, char *argv[])
 	fpga_io_init();
 	DISKLED_OFF;
 
-	printf("MiSTer_TH06: Main_MiSTer %s with th06's settings page and end\n", version + 5);
+	printf("MiSTer_TH06: Main_MiSTer %s with th06's settings and end\n", version + 5);
 	if (argc > 1) printf("Core path: %s\n", argv[1]);
 	if (argc > 2) printf("XML path: %s\n", argv[2]);
 
@@ -472,25 +441,30 @@ int main(int argc, char *argv[])
 	if (access(g_cfg, F_OK) == 0) lines_apply(cfg_is("lines", "240p"), "the file, at the start");
 	analog_watch("at the start");
 
-	// the core page: Button check first, Game settings after the core's Video line, Restart at the bottom
+	// the core page: Button check first, Orientation below it, Vsync on the core's Video page after its VSync follows,
+	// Restart at the bottom
 	menu_extra[0].label = " Button check              \x16";
 	menu_extra[0].title = "Button Check";
 	menu_extra[0].rows = btncheck_rows;
 	menu_extra[0].act = btncheck_act;
 	menu_extra[0].changed = btncheck_changed;
 	menu_extra[0].place = MENU_PLACE_TOP;
-	menu_extra[1].label = " Game settings             \x16";
-	menu_extra[1].title = "TH06";
-	menu_extra[1].rows = settings_rows;
-	menu_extra[1].act = settings_act;
-	menu_extra[1].after = "Video";
+	menu_extra[1].label = "Orientation";
+	menu_extra[1].value = screen_value;
+	menu_extra[1].act = screen_act;
+	menu_extra[1].place = MENU_PLACE_TOP;
+	menu_extra[2].label = "Vsync";
+	menu_extra[2].value = vsync_value;
+	menu_extra[2].act = vsync_act;
+	menu_extra[2].in = "Video";
+	menu_extra[2].after = "VSync follows";
 	g_core_rbf = argc > 1 && argv[1][0] ? argv[1] : nullptr;
 	g_core_xml = argc > 2 && argv[2][0] ? argv[2] : nullptr;
 	if (g_core_rbf)
 	{
-		menu_extra[2].label = " Restart";
-		menu_extra[2].act = restart_act;
-		menu_extra[2].place = MENU_PLACE_BOTTOM;
+		menu_extra[3].label = " Restart";
+		menu_extra[3].act = restart_act;
+		menu_extra[3].place = MENU_PLACE_BOTTOM;
 	}
 	status_read(g_kept);
 	memcpy(g_seen, g_kept, sizeof g_seen);

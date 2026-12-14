@@ -196,7 +196,7 @@ index c23a742..8aed365 100644
  int map_confirm_event(int dev, const struct input_event *ev, bool menu_event);
  void map_advanced_key(struct input_event *ev, int dev, int map_skip);
 diff --git a/menu.cpp b/menu.cpp
-index a97e9e7..7b7ab47 100644
+index a97e9e7..4c23eea 100644
 --- a/menu.cpp
 +++ b/menu.cpp
 @@ -194,6 +194,10 @@ enum MENU
@@ -210,7 +210,7 @@ index a97e9e7..7b7ab47 100644
  	// Minimig
  	MENU_MINIMIG_MAIN1,
  	MENU_MINIMIG_MAIN2,
-@@ -268,6 +272,51 @@ static uint32_t parentstate;
+@@ -268,6 +272,72 @@ static uint32_t parentstate;
  static uint32_t menusub = 0;
  static uint32_t menusub_last = 0; //for when we allocate it dynamically and need to know last row
  static uint64_t menumask = 0; // Used to determine which rows are selectable...
@@ -237,32 +237,53 @@ index a97e9e7..7b7ab47 100644
 +
 +static void MenuWrite(unsigned char n, const char *s, unsigned char invert, unsigned char stipple, int arrow);
 +
-+// our lines of one place (and, for MENU_PLACE_AFTER, of one core page line: after, NULL for those with none or with
-+// no such line on the core's page, found = 0) written from line *entry on, as choices
-+static void extra_write(int place, const char *after, int *entry, uint32_t *selentry)
++// whether our line x is on the page drawn: in, the core's sub-page open (its name), or NULL for the core's main page;
++// on a sub-page the place is not used
++static int extra_here(const menu_extra_t &x, int place, const char *in)
++{
++	if (!x.label) return 0;
++	return in ? x.in && !strcmp(x.in, in) : !x.in && x.place == place;
++}
++
++// our lines of one place on the page drawn (and, for MENU_PLACE_AFTER, of one core line: after, NULL for those with
++// none or with no such line on the page) written from line *entry on, as choices; a setting (value) as the core's
++// options are drawn: "label:" and its value at the right
++static void extra_write(int place, const char *after, int *entry, uint32_t *selentry, const char *in = nullptr)
 +{
 +	for (int i = 0; i < MENU_EXTRA_MAX; i++)
 +	{
 +		menu_extra_t &x = menu_extra[i];
-+		if (!x.label || x.place != place || extra_entry[i] >= 0) continue;
++		if (!extra_here(x, place, in) || extra_entry[i] >= 0) continue;
 +		if (after && (!x.after || strcmp(x.after, after))) continue;
 +		extra_entry[i] = *selentry;
-+		MenuWrite((*entry)++, x.label, menusub == *selentry, 0, 0);
++		char s[64];
++		const char *text = x.label;
++		if (x.value)
++		{
++			const char *v = x.value();
++			int r = strlen(v);
++			if (r > 27) r = 27;
++			int n = snprintf(s, sizeof(s), " %.*s:", 26 - r, x.label);
++			while (n < 28 - r) s[n++] = ' ';
++			snprintf(s + n, sizeof(s) - n, "%.*s", r, v);
++			text = s;
++		}
++		MenuWrite((*entry)++, text, menusub == *selentry, 0, 0);
 +		menumask = (menumask << 1) | 1;
 +		(*selentry)++;
 +	}
 +}
 +
-+// any of our lines of a place not yet written
-+static int extra_left(int place)
++// any of our lines of a place on the page drawn not yet written
++static int extra_left(int place, const char *in = nullptr)
 +{
-+	for (int i = 0; i < MENU_EXTRA_MAX; i++) if (menu_extra[i].label && menu_extra[i].place == place && extra_entry[i] < 0) return 1;
++	for (int i = 0; i < MENU_EXTRA_MAX; i++) if (extra_here(menu_extra[i], place, in) && extra_entry[i] < 0) return 1;
 +	return 0;
 +}
  static uint32_t menu_timer = 0;
  static uint32_t menu_save_timer = 0;
  static uint32_t load_addr = 0;
-@@ -2216,6 +2265,11 @@ void HandleUI(void)
+@@ -2216,6 +2286,11 @@ void HandleUI(void)
  
  			int last_space = 0;
  
@@ -274,22 +295,36 @@ index a97e9e7..7b7ab47 100644
  			// add options as requested by core
  			int i = 2;
  			do
-@@ -2309,6 +2363,14 @@ void HandleUI(void)
- 							menumask = (menumask << 1) | 1;
- 							entry++;
- 							selentry++;
-+
-+							// the main program's lines that follow this page line (menu_extra_t after)
-+							if (!page)
-+							{
-+								char name[64];
-+								substrcpy(name, p, 1);
-+								extra_write(MENU_PLACE_AFTER, name, &entry, &selentry);
-+							}
- 						}
+@@ -2228,6 +2303,7 @@ void HandleUI(void)
+ 				if (p)
+ 				{
+ 					int h = 0, d = 0, inpage = !page;
++					const char *named = nullptr;   // the line, for our lines that follow it (menu_extra_t after)
  
- 						// check for 'F'ile or 'S'D image strings
-@@ -2498,7 +2560,30 @@ void HandleUI(void)
+ 					if (!strncmp(p, "DEFMRA,", 7))
+ 					{
+@@ -2281,6 +2357,7 @@ void HandleUI(void)
+ 
+ 					if ((!h || mra_pending_target(p)) && inpage)
+ 					{
++						if (strchr("POoTRtr", p[0])) named = p;
+ 						if (p[0] == 'P')
+ 						{
+ 							if (flat)
+@@ -2494,11 +2571,43 @@ void HandleUI(void)
+ 							MenuWrite(entry, s, 0, d);
+ 							entry++;
+ 						}
++
++						// the main program's lines that follow this line: a page line of the core's main page, or an
++						// option of the sub-page open (menu_extra_t after, in)
++						if (named)
++						{
++							char name[64];
++							substrcpy(name, named, 1);
++							extra_write(MENU_PLACE_AFTER, name, &entry, &selentry, page ? title : nullptr);
++						}
+ 					}
  				}
  			} while (p);
  
@@ -303,11 +338,11 @@ index a97e9e7..7b7ab47 100644
 +			// the main program's other lines (MENU_PLACE_AFTER not written after a page line of the core's): after the
 +			// core's lines, after one empty line; then the bottom ones (MENU_PLACE_BOTTOM) on the lines right above
 +			// exit, empty lines between
-+			if (!page && extra_left(MENU_PLACE_AFTER))
++			if (extra_left(MENU_PLACE_AFTER, page ? title : nullptr))
 +			{
 +				if (!last_space) MenuWrite(entry++, "", 0, 0);
 +				last_space = 1;
-+				extra_write(MENU_PLACE_AFTER, nullptr, &entry, &selentry);
++				extra_write(MENU_PLACE_AFTER, nullptr, &entry, &selentry, page ? title : nullptr);
 +			}
 +			if (!page && extra_left(MENU_PLACE_BOTTOM))
 +			{
@@ -321,11 +356,25 @@ index a97e9e7..7b7ab47 100644
  
  			for (; entry < OsdGetSize() - 1; entry++) MenuWrite(entry, "", 0, 0);
  
-@@ -2610,6 +2695,16 @@ void HandleUI(void)
+@@ -2599,6 +2708,13 @@ void HandleUI(void)
+ 		{
+ 			menustate = MENU_NONE1;
+ 		}
++		else if ((select || minus || plus || left || right) && mgl->done && extra_at(menusub) >= 0 && menu_extra[extra_at(menusub)].value)
++		{
++			// a setting of the main program's own: changed in place, the page drawn again
++			int key = select ? MENU_KEY_SELECT : (left || minus) ? MENU_KEY_LEFT : MENU_KEY_RIGHT;
++			menu_extra[extra_at(menusub)].act(0, key);
++			menustate = MENU_GENERIC_MAIN1;
++		}
+ 		else if(back || (left && page) || (menusub == menusub_last && select))
+ 		{
+ 			if(!page) menustate = MENU_NONE1;
+@@ -2610,6 +2726,16 @@ void HandleUI(void)
  				page = 0;
  			}
  		}
-+		else if (select && !page && extra_at(menusub) >= 0 && mgl->done)
++		else if (select && extra_at(menusub) >= 0 && mgl->done)
 +		{
 +			extra_open = extra_at(menusub);
 +			if (menu_extra[extra_open].act(-1, MENU_KEY_OPEN) == MENU_EXTRA_CLOSE) menustate = MENU_NONE1;
@@ -338,7 +387,7 @@ index a97e9e7..7b7ab47 100644
  		else if (select || recent || minus || plus || !mgl->done)
  		{
  			if (!mgl->done)
-@@ -2633,6 +2728,13 @@ void HandleUI(void)
+@@ -2633,6 +2759,13 @@ void HandleUI(void)
  			}
  			else
  			{
@@ -352,7 +401,7 @@ index a97e9e7..7b7ab47 100644
  				static char ext[256];
  				int h = 0, d = 0, inpage = !page;
  				uint32_t entry = 0;
-@@ -2805,7 +2907,7 @@ void HandleUI(void)
+@@ -2805,7 +2938,7 @@ void HandleUI(void)
  						{
  							page = p[1] - '0';
  							if (page < 1 || page > 9) page = 0;
@@ -361,7 +410,7 @@ index a97e9e7..7b7ab47 100644
  							substrcpy(title, p, 1);
  							menustate = MENU_GENERIC_MAIN1;
  							menusub = 0;
-@@ -2917,6 +3019,8 @@ void HandleUI(void)
+@@ -2917,6 +3050,8 @@ void HandleUI(void)
  						menusub = 0;
  					}
  				}
@@ -370,7 +419,7 @@ index a97e9e7..7b7ab47 100644
  			}
  		}
  		else if (right && !page)
-@@ -3799,6 +3903,79 @@ void HandleUI(void)
+@@ -3799,6 +3934,79 @@ void HandleUI(void)
  		break;
  
  
@@ -451,10 +500,10 @@ index a97e9e7..7b7ab47 100644
  		helptext_idx = 0;
  		menumask = 0;
 diff --git a/menu.h b/menu.h
-index e478f1d..8f8ca79 100644
+index e478f1d..d2394e2 100644
 --- a/menu.h
 +++ b/menu.h
-@@ -6,6 +6,33 @@
+@@ -6,6 +6,40 @@
  void SelectFile(const char* path, const char* pFileExt, int Options, unsigned char MenuSelect, unsigned char MenuCancel, int recent_idx = -1);
  
  void HandleUI(void);
@@ -471,6 +520,11 @@ index e478f1d..8f8ca79 100644
 +// place: MENU_PLACE_AFTER (0) the line follows the core's own lines, after one empty line, or, with after set, right
 +// after the core's page line of that name ("Video": its sub-page's line) when the core has one; MENU_PLACE_TOP the
 +// core page's first lines, before the core's own; MENU_PLACE_BOTTOM the last lines before exit, after empty lines.
++// in: the line is on the core's sub-page of that name ("Video") in place of its main page, right after the page's line
++// named after (an option's name), or after the page's own lines when it has no such line (place not used there).
++// value: the line is a setting of the main program's own, changed in place: drawn as the core's options are, "label:"
++// and the value it returns; A and + / right call act(0, MENU_KEY_SELECT or MENU_KEY_RIGHT), - / left act(0,
++// MENU_KEY_LEFT), and the line is drawn again (rows and title unused).
 +// (After gibletto's menu_extra in his MiSTer main programs for MvC2 and CvS2, AGPL 3.0.)
 +enum { MENU_KEY_SELECT, MENU_KEY_LEFT, MENU_KEY_RIGHT, MENU_KEY_OPEN, MENU_KEY_BACK };
 +enum { MENU_EXTRA_STAY, MENU_EXTRA_DRAW, MENU_EXTRA_PAGE, MENU_EXTRA_CLOSE, MENU_EXTRA_MAX = 8 };
@@ -483,6 +537,8 @@ index e478f1d..8f8ca79 100644
 +	int (*changed)(void);   // optional: a page drawn live: called each turn, nonzero draws it again
 +	int place;
 +	const char *after;      // MENU_PLACE_AFTER: the core page line it follows (its name), or NULL
++	const char *in;         // optional: the core's sub-page the line is on (its name)
++	const char *(*value)(void);   // optional: the line is a setting changed in place, this its value
 +};
 +extern menu_extra_t menu_extra[MENU_EXTRA_MAX];
  void menu_key_set(unsigned int c);

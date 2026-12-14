@@ -29,7 +29,7 @@ Keyboard: arrows, Z shot, X bomb, Shift focus, Esc pause, Ctrl skip.
 SETTINGS: in the core's OSD (vsync, 240p/480i, 15 kHz refresh), saved in
 games/th06/th06-mister.cfg. The game's own settings, scores and replays are saved in
 games/th06 too.
-TURNED SCREEN (tate): the OSD's Game settings "Orientation" row (normal / ccw / cw) turns the picture for a
+TURNED SCREEN (tate): the OSD's "Orientation" line (normal / ccw / cw) turns the picture for a
 monitor on its side (ccw: turned left, cw: turned right); it applies at Restart. On a CRT, set the core OSD's "CRT visible area" to
 about 90% in turned mode, or the score strip and the bottom HUD row can fall into the overscan.
 
