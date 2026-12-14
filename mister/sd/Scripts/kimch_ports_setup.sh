@@ -1,5 +1,5 @@
 #!/bin/bash
-# kimch_ports_setup.sh: sets up every one of sb's MiSTer ports found on the SD card, with nothing but MiSTer's own menu.
+# kimch_ports_setup.sh: sets up every one of kimchiman52's MiSTer ports found on the SD card, with nothing but MiSTer's own menu.
 # Every port's zip carries this same file as Scripts/kimch_ports_setup.sh (the newest copy may replace an older one on
 # unzipping: each copy handles any mix of the ports). Run it from MiSTer's menu: Scripts > kimch_ports_setup, once after
 # unzipping one or more ports (and again after picking another MiSTer ini, or after copying a newer zip over a port).
@@ -277,9 +277,9 @@ one_port() {
     echo "$NAME is set up: $ENTRY" >> "$WORK/result"
 }
 
-say "kimch_ports_setup $VERSION: sb's MiSTer ports on this SD card"
+say "kimch_ports_setup $VERSION: kimchiman52's MiSTer ports on this SD card"
 # a copy of this script under its first name (Scripts/ports_setup.sh, test builds of 2026-12-13): out
-grep -qs "sets up every one of sb's MiSTer ports" "$FAT/Scripts/ports_setup.sh" && rm -f "$FAT/Scripts/ports_setup.sh" &&
+grep -qs "sets up every one of s[b].s MiSTer ports" "$FAT/Scripts/ports_setup.sh" && rm -f "$FAT/Scripts/ports_setup.sh" &&
     say "Scripts/ports_setup.sh (this script's first name) taken out"
 say
 # releases before under another name: moved into their port's folder first (so the old folder is not set up)

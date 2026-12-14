@@ -1,5 +1,5 @@
 # ports_setup.txt: what Scripts/kimch_ports_setup.sh (MiSTer menu: Scripts > kimch_ports_setup, the same file in each of
-# sb's port zips) sets up for this game folder. Read by it (bash); see its header for the names.
+# kimchiman52's port zips) sets up for this game folder. Read by it (bash); see its header for the names.
 FORMAT=1
 NAME="Touhou 6"
 KIND=pinedra
