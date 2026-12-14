@@ -14,17 +14,26 @@
 #   OLD_SCRIPTS  Scripts/ files of an install before (one setup script a port): taken out
 #   OLD_CORES    (rbf) ("family|file") cores of a release before under another name: replaced like older dates
 #   port_check / old_routes / files_note: the port's own steps, if it has any
+#   OLD_DIRS     games/ folders of a release before under another name (e.g. "nookery" for games/animal-crossing):
+#                before any port is set up, its player files (all but OLD_DROP) are moved into the port's folder
+#                (OLD_RENAME: "old|new" names for some of them; a file the port's folder has already, different, is
+#                left where it was and named), the rest taken out, and the old folder with it once empty
+#   OLD_DROP     the files and folders a release before shipped (paths in the old folder): not moved, taken out
+#   OLD_SETS     the MiSTer ini sections (setnames) of a release before, in SETS' order: the ini's section renamed
+#                to the new one (its lines kept; with both there, the old one taken out), the core's settings
+#                (config/<set>.CFG, config/inputs/<set>_*) renamed, _Ports entries for an old setname taken out
 # For every port found: the menu entry, and the section [SET] main=<MAIN> in the ini MiSTer uses now. That ini is
 # changed only when a section is missing or names another main program, and then copied once first
 # (<ini>.kimch_ports_setup-<date>.bak). A port with something missing is named with what to do; the others are set up.
 # Nothing is put in Pinedra's folder and nothing runs at boot.
-VERSION=20261213
+VERSION=20261213b
 export LC_ALL=C     # bytes: a BOM, Japanese file names
 FAT=${PORTS_SETUP_FAT:-/media/fat}     # (another root only for a test on a PC)
 COLL="pinedra/config/Pinedra Collection"     # Pinedra Collection's core: the GPU clock its Settings choose
 WORK=/tmp/ports_setup.$$
 mkdir -p "$WORK" || { echo "kimch_ports_setup: /tmp is not writable"; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
+: > "$WORK/ini"; : > "$WORK/inirename"
 
 say() { echo "$*"; }
 
@@ -119,6 +128,83 @@ install_core() {     # <our core file>: into every menu folder with an older cop
     done
 }
 
+# --- a release before under another name (OLD_DIRS, OLD_SETS) ------------------------------------------------------
+# moves <old>/<rel> into <new>/<rel, renamed>: a folder file by file, a file the new folder has already left where it
+# was unless it is the same (then the old copy goes); names a file left in $WORK/left
+in_list() { local x; for x in $2; do [ "$x" = "$1" ] && return 0; done; return 1; }
+move_tree() {
+    local old=$1 new=$2 rel=$3 to e c
+    in_list "$rel" "${OLD_DROP:-}" && return 0
+    to=$rel
+    for e in "${OLD_RENAME[@]}"; do [ "$rel" = "${e%%|*}" ] && to=${e#*|}; done
+    if [ -d "$old/$rel" ] && [ ! -L "$old/$rel" ]; then
+        mkdir -p "$new/$to" || { echo "$rel" >> "$WORK/left"; return 1; }
+        for c in "$old/$rel"/* "$old/$rel"/.[!.]*; do
+            [ -e "$c" ] || [ -L "$c" ] || continue
+            move_tree "$old" "$new" "$rel/${c##*/}"
+        done
+        rmdir "$old/$rel" 2> /dev/null
+    elif [ ! -e "$new/$to" ]; then
+        mv "$old/$rel" "$new/$to" || echo "$rel" >> "$WORK/left"
+    elif cmp -s "$old/$rel" "$new/$to"; then
+        rm -f "$old/$rel"
+    else
+        echo "$rel" >> "$WORK/left"
+    fi
+}
+migrate_port() {
+    HERE=$1
+    local o old c f i n s want
+    unset NAME OLD_DIRS OLD_DROP OLD_SETS OLD_RENAME SETS
+    OLD_SETS=(); OLD_RENAME=(); SETS=()
+    . "$HERE/ports_setup.txt" 2> /dev/null || return 0
+    NAME=${NAME:-$(basename "$HERE")}
+    for o in ${OLD_DIRS:-}; do
+        old=$FAT/games/$o
+        case $o in */* | . | ..) continue ;; esac
+        [ -d "$old" ] && [ "$old" != "$HERE" ] || continue
+        say "$NAME: the install before in games/$o moved into $(basename "$HERE")"
+        # its launcher stopped and its boot line (installs before 2026-12-14) taken out, as for the port itself
+        [ -x "$old/launcher.sh" ] && { "$old/launcher.sh" --stop > /dev/null 2>&1; "$old/launcher.sh" > /dev/null 2>&1; }
+        : > "$WORK/left"
+        for c in "$old"/* "$old"/.[!.]*; do
+            [ -e "$c" ] || [ -L "$c" ] || continue
+            move_tree "$old" "$HERE" "${c##*/}"
+        done
+        for f in ${OLD_DROP:-}; do
+            case $f in /* | *..*) continue ;; esac
+            rm -rf "${old:?}/$f"
+        done
+        rm -f "$old/ports_setup.txt"      # never set up as a port of its own again
+        find "$old" -depth -type d -empty -delete 2> /dev/null
+        if [ -e "$old" ]; then
+            say "  kept in games/$o (games/$(basename "$HERE") has other files of these names; nothing of the game runs from there):"
+            find "$old" -type f | sed "s#^$old/#    #" | sort -u | head -n 20
+        else
+            say "  games/$o taken out"
+        fi
+    done
+    for i in "${!OLD_SETS[@]}"; do
+        s=${OLD_SETS[$i]}; want=${SETS[$i]:-}
+        [ -n "$s" ] && [ -n "$want" ] && [ "$s" != "$want" ] || continue
+        printf '%s\t%s\n' "$s" "$want" >> "$WORK/inirename"
+        # the core's settings MiSTer keeps by the name: config/<set>.CFG, config/inputs/<set>_input_*.map ...
+        for c in "$FAT/config" "$FAT/config/inputs"; do
+            [ -d "$c" ] || continue
+            find "$c" -maxdepth 1 -type f \( -iname "$s.*" -o -iname "${s}_*" \) | while IFS= read -r f; do
+                n=$(basename "$f")
+                n=$want${n:${#s}}
+                if [ -e "$c/$n" ]; then rm -f "$f"; say "  ${f#$FAT/}: ${c#$FAT/}/$n is there already, the old one taken out"
+                else mv "$f" "$c/$n" && say "  ${f#$FAT/} renamed $n"; fi
+            done
+        done
+        for f in "$FAT"/_Ports/*.mgl; do
+            [ -f "$f" ] && grep -qi "<setname[^>]*>$s</setname>" "$f" && rm -f "$f" &&
+                say "  _Ports/$(basename "$f") (the entry before, for $s) taken out"
+        done
+    done
+}
+
 # --- one port (run in a subshell: its description's names stay its own) -----------------------------------------
 # prints its ini wants to $WORK/ini ("SET<tab>main=..."), its result to $WORK/result
 one_port() {
@@ -184,7 +270,7 @@ one_port() {
     for f in "${SETS[@]}"; do printf '%s\tmain=%s\n' "$f" "${p#$FAT/}" >> "$WORK/ini"; done
     # the setup script of an install before (Scripts/<port>_setup.sh): this one does its work now
     for f in ${OLD_SCRIPTS:-}; do
-        [ -f "$FAT/Scripts/$f" ] && grep -qF "$HERE/" "$FAT/Scripts/$f" && rm -f "$FAT/Scripts/$f" &&
+        [ -f "$FAT/Scripts/$f" ] && grep -qF -e "$HERE/" $(for o in ${OLD_DIRS:-}; do printf -- '-e %s ' "$FAT/games/$o/"; done) "$FAT/Scripts/$f" && rm -f "$FAT/Scripts/$f" &&
             say "  Scripts/$f (the setup of an install before) taken out"
     done
     files_note
@@ -196,6 +282,11 @@ say "kimch_ports_setup $VERSION: sb's MiSTer ports on this SD card"
 grep -qs "sets up every one of sb's MiSTer ports" "$FAT/Scripts/ports_setup.sh" && rm -f "$FAT/Scripts/ports_setup.sh" &&
     say "Scripts/ports_setup.sh (this script's first name) taken out"
 say
+# releases before under another name: moved into their port's folder first (so the old folder is not set up)
+for d in "$FAT"/games/*/; do
+    d=${d%/}
+    [ -f "$d/ports_setup.txt" ] && grep -q '^OLD_DIRS=' "$d/ports_setup.txt" && ( migrate_port "$d" )
+done
 n=0
 for d in "$FAT"/games/*/; do
     d=${d%/}
@@ -218,7 +309,7 @@ AWKLIB='function sec(t,  i) { sub(/\r$/, "", t); if (NR == 1) sub(/^\357\273\277
     function hdr(t) { sub(/\r$/, "", t); if (NR == 1) sub(/^\357\273\277/, "", t); return t ~ /^\[/ }
     function ismain(t) { sub(/\r$/, "", t); return tolower(t) ~ /^[ \t]*main[ \t]*=/ }
     function val(t) { sub(/\r$/, "", t); sub(/^[^=]*=/, "", t); sub(/;.*/, "", t); gsub(/^[ \t]+|[ \t]+$/, "", t); return t }'
-if [ -s "$WORK/ini" ]; then
+if [ -s "$WORK/ini" ] || [ -s "$WORK/inirename" ]; then
     INI=$(active_ini)
     P=$FAT/$INI
     if [ -z "$INI" ]; then
@@ -230,6 +321,25 @@ if [ -s "$WORK/ini" ]; then
     else
         [ -f "$P" ] || : > "$WORK/ini.cur"
         crlf=; grep -q $'\r$' "$WORK/ini.cur" && crlf=$'\r'
+        # a release before's section under its new name, its lines kept (with both there: the old one out)
+        while IFS=$'\t' read -r old set; do
+            [ -n "$old" ] || continue
+            st=$(awk -v o="$old" -v s="$set" "$AWKLIB"'
+                hdr($0) { n = sec($0); if (n == tolower(o)) fo = 1; if (n == tolower(s)) fs = 1 }
+                END { print (fo ? (fs ? "both" : "old") : "none") }' "$WORK/ini.cur")
+            case $st in
+            old)
+                awk -v o="$old" -v s="$set" "$AWKLIB"'
+                    hdr($0) && sec($0) == tolower(o) { i = index($0, "]"); print "[" s substr($0, i); next }
+                    { print }' "$WORK/ini.cur" > "$WORK/ini.next" && mv "$WORK/ini.next" "$WORK/ini.cur"
+                say "[$old] in $INI renamed [$set] (its lines kept)." ;;
+            both)
+                awk -v o="$old" "$AWKLIB"'
+                    hdr($0) { in_o = (sec($0) == tolower(o)) }
+                    !in_o { print }' "$WORK/ini.cur" > "$WORK/ini.next" && mv "$WORK/ini.next" "$WORK/ini.cur"
+                say "[$old] taken out of $INI ([$set] is there)." ;;
+            esac
+        done < "$WORK/inirename"
         while IFS=$'\t' read -r set line; do
             want=${line#main=}
             # the section's main= values, or "-" for the section with none; nothing when there is no such section
