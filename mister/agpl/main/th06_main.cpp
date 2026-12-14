@@ -5,10 +5,10 @@
 //   the core page's lines: Button check first, Orientation below it, then the core's own lines (Pinedra's: its Video
 //     page, where "Vsync" follows the core's "VSync follows"), and "Restart" on the last line above exit, which loads
 //     the core again as it was: the game starts anew;
-//   the game's settings, changed in place on their lines (A and right step on, left back): Orientation (normal, ccw
-//     or cw: turned left or right for a monitor on its side: the game's tate layout) and Vsync (on or off), written
-//     to th06-mister.cfg beside this program, which the start script (th06-mister.sh) reads as the game starts: they
-//     apply at the next start (Restart);
+//   the game's settings, changed in place on their lines as the core's options are (A and + step on, - back):
+//     Orientation (normal, ccw or cw: turned left or right for a monitor on its side: the game's tate layout) and Vsync
+//     (on or off), written to th06-mister.cfg beside this program, which the start script (th06-mister.sh) reads as the
+//     game starts: they apply at the next start (Restart);
 //   the lines on a 15 kHz CRT: the Pinedra core's own OSD option "15 kHz lines" (its status bits [4:3]: 0 Auto,
 //     1 Interlaced, 2 Progressive) is the setting. Changed on the core's Video page it is written into the file's
 //     lines key (Interlaced 480i, Progressive 240p; Auto writes nothing), which the start script turns into PND_240P
