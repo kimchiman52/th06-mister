@@ -2,13 +2,14 @@
 // gives it, "TH06"; MiSTer.ini's section for that name says main=<this program>). Main_MiSTer as it is, started the
 // same way, starting the game itself at its start (launcher.sh --core, launcher_start), and things of its own, taken from the
 // MBAACC port's MiSTer_MBAACC (port/mister/agpl/main/mbaacc_main.cpp):
-//   the core page's lines: Button check first, Orientation below it, then the core's own lines (Pinedra's: its Video
-//     page, where "Vsync" follows the core's "VSync follows"), and "Restart" on the last line above exit, which loads
-//     the core again as it was: the game starts anew;
+//   the core page's lines: Button check first, Orientation and Hitbox below it, then the core's own lines (Pinedra's:
+//     its Video page, where "Vsync" follows the core's "VSync follows"), and "Restart" on the last line above exit,
+//     which loads the core again as it was: the game starts anew;
 //   the game's settings, changed in place on their lines as the core's options are (A and + step on, - back):
-//     Orientation (normal, ccw or cw: turned left or right for a monitor on its side: the game's tate layout) and Vsync
-//     (on or off), written to th06-mister.cfg beside this program, which the start script (th06-mister.sh) reads as the
-//     game starts: they apply at the next start (Restart);
+//     Orientation (normal, ccw or cw: turned left or right for a monitor on its side: the game's tate layout), Hitbox
+//     (off or on: the player's hitbox shown while focus is held, as TH07 does) and Vsync (on or off), written to
+//     th06-mister.cfg beside this program, which the start script (th06-mister.sh) reads as the game starts: they
+//     apply at the next start (Restart);
 //   the lines on a 15 kHz CRT: the Pinedra core's own OSD option "15 kHz lines" (its status bits [4:3]: 0 Auto,
 //     1 Interlaced, 2 Progressive) is the setting. Changed on the core's Video page it is written into the file's
 //     lines key (Interlaced 480i, Progressive 240p; Auto writes nothing), which the start script turns into PND_240P
@@ -161,6 +162,15 @@ int screen_act(int, int key)
 	int i = screen_now();
 	i = key == MENU_KEY_LEFT ? (i + 2) % 3 : (i + 1) % 3;
 	settings_save("screen", kScreens[i][0]);
+	return MENU_EXTRA_DRAW;
+}
+
+// the line "Hitbox": the focus hitbox marker (off or on; the file's hitbox key, TH06_HITBOX in the start script)
+const char *hitbox_value() { return cfg_is("hitbox", "on") ? "on" : "off"; }
+
+int hitbox_act(int, int)
+{
+	settings_save("hitbox", cfg_is("hitbox", "on") ? "off" : "on");
 	return MENU_EXTRA_DRAW;
 }
 
@@ -441,7 +451,7 @@ int main(int argc, char *argv[])
 	if (access(g_cfg, F_OK) == 0) lines_apply(cfg_is("lines", "240p"), "the file, at the start");
 	analog_watch("at the start");
 
-	// the core page: Button check first, Orientation below it, Vsync on the core's Video page after its VSync follows,
+	// the core page: Button check first, Orientation and Hitbox below it, Vsync on the core's Video page after its VSync follows,
 	// Restart at the bottom
 	menu_extra[0].label = " Button check              \x16";
 	menu_extra[0].title = "Button Check";
@@ -453,18 +463,22 @@ int main(int argc, char *argv[])
 	menu_extra[1].value = screen_value;
 	menu_extra[1].act = screen_act;
 	menu_extra[1].place = MENU_PLACE_TOP;
-	menu_extra[2].label = "Vsync";
-	menu_extra[2].value = vsync_value;
-	menu_extra[2].act = vsync_act;
-	menu_extra[2].in = "Video";
-	menu_extra[2].after = "VSync follows";
+	menu_extra[2].label = "Hitbox";
+	menu_extra[2].value = hitbox_value;
+	menu_extra[2].act = hitbox_act;
+	menu_extra[2].place = MENU_PLACE_TOP;
+	menu_extra[3].label = "Vsync";
+	menu_extra[3].value = vsync_value;
+	menu_extra[3].act = vsync_act;
+	menu_extra[3].in = "Video";
+	menu_extra[3].after = "VSync follows";
 	g_core_rbf = argc > 1 && argv[1][0] ? argv[1] : nullptr;
 	g_core_xml = argc > 2 && argv[2][0] ? argv[2] : nullptr;
 	if (g_core_rbf)
 	{
-		menu_extra[3].label = " Restart";
-		menu_extra[3].act = restart_act;
-		menu_extra[3].place = MENU_PLACE_BOTTOM;
+		menu_extra[4].label = " Restart";
+		menu_extra[4].act = restart_act;
+		menu_extra[4].place = MENU_PLACE_BOTTOM;
 	}
 	status_read(g_kept);
 	memcpy(g_seen, g_kept, sizeof g_seen);

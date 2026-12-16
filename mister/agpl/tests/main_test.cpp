@@ -1,7 +1,7 @@
 // main_test.cpp: what MiSTer_TH06 does for the game (mister/agpl/main/th06_game.h), on the PC. mister/agpl/tests/run.sh
 // builds and runs it.
 //   cfg    each value the program writes (vsync on/off, lines 480i/240p, analog 15k60/15k50/31k, screen
-//          right/left/normal) set with cfg_set
+//          right/left/normal, hitbox on/off) set with cfg_set
 //          into a file, one after another, then read back by the start script's own reader (mister/th06-mister.sh's
 //          cfg(), run by sh: not this program's code): it must read each value set. Every other line kept byte for
 //          byte, a commented "#key = ..." line made the key's line, CR LF kept, a missing key added at the end.
@@ -43,7 +43,7 @@ static void test_cfg()
 	const char *start = "# th06-mister.cfg\r\n#vsync = on\r\nlines = 480i\r\nother = 1\r\n";
 	const char *sets[][2] = { { "vsync", "on" }, { "lines", "240p" }, { "analog", "15k60" }, { "vsync", "off" },
 	                          { "analog", "15k50" }, { "lines", "480i" }, { "analog", "31k" }, { "screen", "right" },
-	                          { "screen", "left" }, { "screen", "normal" } };
+	                          { "screen", "left" }, { "screen", "normal" }, { "hitbox", "on" }, { "hitbox", "off" } };
 	char text[4096], out[4096], got[64];
 	strcpy(text, start);
 	for (auto &s : sets)
@@ -55,7 +55,7 @@ static void test_cfg()
 		CHECK(!strcmp(got, s[1]), "%s = %s set, the start script reads [%s]", s[0], s[1], got);
 		CHECK(cfg_get(text, s[0], got, sizeof got) && !strcmp(got, s[1]), "%s: cfg_get [%s]", s[0], got);
 	}
-	const char *want = "# th06-mister.cfg\r\nvsync = off\r\nlines = 480i\r\nother = 1\r\nanalog = 31k\nscreen = normal\n";
+	const char *want = "# th06-mister.cfg\r\nvsync = off\r\nlines = 480i\r\nother = 1\r\nanalog = 31k\nscreen = normal\nhitbox = off\n";
 	CHECK(!strcmp(text, want), "the file after the sets:\n[%s]\nwant\n[%s]", text, want);
 }
 
