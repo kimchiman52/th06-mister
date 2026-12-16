@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <sys/stat.h>
 
 #include "AnmManager.hpp"
 #include "AnmVm.hpp"
@@ -627,19 +628,76 @@ ChainCallbackResult Player::OnDrawHighPrio(Player *p)
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }
 
-// mister: the focus hitbox marker, TH06_HITBOX=1 (th06-mister.cfg "hitbox = on", the OSD's Hitbox line). While focus
-// is held, a white dot with a dark red outline on the player's hitbox centre, as TH07 shows one (its EffectManager
-// effect 24, etama.anm's script 26: a 64x64 sprite with a 6 px white dot in a dark red ring, drawn between the player
-// and the bullets). th06's own data has no such sprite (player00.anm / player01.anm: the player, shots, orbs, bombs),
-// so this one is made here: a 16x16 picture, 6 px white across, its outline 9 px across. Drawn here (the player's
-// second draw, after the player and enemies), so effects and bullets draw over it. Drawing only: it reads the player
-// and changes nothing the game keeps, so the game and its replays run as without it.
-static void DrawHitboxMarker(const Player *p)
+// mister: the focus hitbox marker, TH06_HITBOX=1 or th06-mister.cfg "hitbox = on" (the OSD's Hitbox line, taken up
+// while the game runs: HitboxMarkerOn). While focus is held, a white dot with a dark red outline on the player's hitbox
+// centre, as TH07 shows one (its EffectManager effect 24, etama.anm's script 26: a 64x64 sprite with a 6 px white dot
+// in a dark red ring, drawn between the player and the bullets). th06's own data has no such sprite (player00.anm /
+// player01.anm: the player, shots, orbs, bombs), so this one is made here: a 16x16 picture, 6 px white across, its
+// outline 9 px across. Drawn here (the player's second draw, after the player and enemies), so effects and bullets
+// draw over it. Drawing only: it reads the player and the cfg file and changes nothing the game keeps, so the game and
+// its replays run as without it.
+//
+// The marker's setting while the game runs: TH06_HITBOX at the start, then th06-mister.cfg in the game's folder (the
+// start script's cwd), which MiSTer_TH06's OSD line rewrites (a new file renamed in place): about once a second (every
+// 60th call) its modification time is looked at, and the file read only when it changed; its last active "hitbox ="
+// line decides (on: shown), as the start script's reader does. No file: the start value stays.
+static bool HitboxMarkerOn()
 {
-    static const bool on = [] {
+    static bool on = [] {
         const char *e = std::getenv("TH06_HITBOX");
         return e != NULL && std::strcmp(e, "0") != 0;
     }();
+    static u32 calls;
+    static struct timespec seen;
+    static off_t seenSize = -1;
+    struct stat st;
+
+    if (calls++ % 60 != 0 || stat("th06-mister.cfg", &st) != 0)
+    {
+        return on;
+    }
+    if (st.st_mtim.tv_sec == seen.tv_sec && st.st_mtim.tv_nsec == seen.tv_nsec && st.st_size == seenSize)
+    {
+        return on;
+    }
+    seen = st.st_mtim;
+    seenSize = st.st_size;
+    FILE *f = std::fopen("th06-mister.cfg", "r");
+    if (f == NULL)
+    {
+        return on;
+    }
+    char line[256];
+    bool found = false, value = false;
+    while (std::fgets(line, sizeof(line), f) != NULL)
+    {
+        const char *c = line + std::strspn(line, " \t");
+        if (std::strncmp(c, "hitbox", 6) != 0)
+        {
+            continue;
+        }
+        c += 6;
+        c += std::strspn(c, " \t");
+        if (*c != '=')
+        {
+            continue;
+        }
+        c++;
+        c += std::strspn(c, " \t");
+        found = true;
+        value = std::strncmp(c, "on", 2) == 0 && (c[2] == '\0' || std::strchr(" \t\r\n", c[2]) != NULL);
+    }
+    std::fclose(f);
+    if (found)
+    {
+        on = value;
+    }
+    return on;
+}
+
+static void DrawHitboxMarker(const Player *p)
+{
+    const bool on = HitboxMarkerOn();
     // a texture slot no anm file uses (they take their anm index, under 128)
     const i32 slot = ARRAY_SIZE_SIGNED(g_AnmManager->textures) - 1;
     const i32 size = 16;
