@@ -8,8 +8,9 @@
 //   the game's settings, changed in place on their lines as the core's options are (A and + step on, - back):
 //     Orientation (normal, ccw or cw: turned left or right for a monitor on its side: the game's tate layout), Hitbox
 //     (off or on: the player's hitbox shown while focus is held, as TH07 does) and Vsync (on or off), written to
-//     th06-mister.cfg beside this program, which the start script (th06-mister.sh) reads as the game starts: they
-//     apply at the next start (Restart);
+//     th06-mister.cfg beside this program, which the start script (th06-mister.sh) reads as the game starts:
+//     Orientation and Vsync apply at the next start (Restart); Hitbox at once (the game looks at the file about once
+//     a second while it runs);
 //   the lines on a 15 kHz CRT: the Pinedra core's own OSD option "15 kHz lines" (its status bits [4:3]: 0 Auto,
 //     1 Interlaced, 2 Progressive) is the setting. Changed on the core's Video page it is written into the file's
 //     lines key (Interlaced 480i, Progressive 240p; Auto writes nothing), which the start script turns into PND_240P
@@ -165,7 +166,8 @@ int screen_act(int, int key)
 	return MENU_EXTRA_DRAW;
 }
 
-// the line "Hitbox": the focus hitbox marker (off or on; the file's hitbox key, TH06_HITBOX in the start script)
+// the line "Hitbox": the focus hitbox marker (off or on; the file's hitbox key, TH06_HITBOX in the start script; the
+// running game takes a change up within a second, src/Player.cpp HitboxMarkerOn)
 const char *hitbox_value() { return cfg_is("hitbox", "on") ? "on" : "off"; }
 
 int hitbox_act(int, int)
