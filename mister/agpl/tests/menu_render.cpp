@@ -109,6 +109,7 @@ static void keys(bool menu, bool back, bool select, bool minus, bool plus, bool 
 
 static const char *v_orient() { return "normal"; }
 static const char *v_vsync() { return "off"; }
+static const char *v_hitbox() { return "off"; }
 static const char *v_volume() { return "100%"; }
 static const char *v_dpad() { return "control pad"; }
 static std::string acted;
@@ -166,6 +167,10 @@ int main(int argc, char **argv)
 	if (g != "nookery")
 	{
 		menu_extra[n].label = "Orientation"; menu_extra[n].value = v_orient; menu_extra[n].act = act; menu_extra[n++].place = MENU_PLACE_TOP;
+		if (g == "th06")
+		{
+			menu_extra[n].label = "Hitbox"; menu_extra[n].value = v_hitbox; menu_extra[n].act = act; menu_extra[n++].place = MENU_PLACE_TOP;
+		}
 		menu_extra[n].label = "Vsync"; menu_extra[n].value = v_vsync; menu_extra[n].act = act; menu_extra[n].in = "Video";
 		menu_extra[n++].after = "VSync follows";
 	}
@@ -190,7 +195,7 @@ int main(int argc, char **argv)
 	// the keys on our settings: the first on the core page, then (th06 / th07) Vsync on the Video page; and on a core
 	// line below it for comparison
 	const char *k[] = { "A", "+", "-", "left", "right" };
-	uint32_t ours = g == "nookery" ? 0 : 1, core = g == "nookery" ? 3 : 2;
+	uint32_t ours = g == "nookery" ? 0 : 1, core = g == "nookery" ? 3 : g == "th06" ? 3 : 2;
 	page = 0;
 	menustate = MENU_GENERIC_MAIN2;
 	draw();

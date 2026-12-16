@@ -627,9 +627,89 @@ ChainCallbackResult Player::OnDrawHighPrio(Player *p)
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }
 
+// mister: the focus hitbox marker, TH06_HITBOX=1 (th06-mister.cfg "hitbox = on", the OSD's Hitbox line). While focus
+// is held, a white dot with a dark red outline on the player's hitbox centre, as TH07 shows one (its EffectManager
+// effect 24, etama.anm's script 26: a 64x64 sprite with a 6 px white dot in a dark red ring, drawn between the player
+// and the bullets). th06's own data has no such sprite (player00.anm / player01.anm: the player, shots, orbs, bombs),
+// so this one is made here: a 16x16 picture, 6 px white across, its outline 9 px across. Drawn here (the player's
+// second draw, after the player and enemies), so effects and bullets draw over it. Drawing only: it reads the player
+// and changes nothing the game keeps, so the game and its replays run as without it.
+static void DrawHitboxMarker(const Player *p)
+{
+    static const bool on = [] {
+        const char *e = std::getenv("TH06_HITBOX");
+        return e != NULL && std::strcmp(e, "0") != 0;
+    }();
+    // a texture slot no anm file uses (they take their anm index, under 128)
+    const i32 slot = ARRAY_SIZE_SIGNED(g_AnmManager->textures) - 1;
+    const i32 size = 16;
+    static AnmLoadedSprite sprite;
+    static AnmVm vm;
+
+    if (!on || !p->isFocus || g_GameManager.isInRetryMenu ||
+        (p->playerState != PLAYER_STATE_ALIVE && p->playerState != PLAYER_STATE_INVULNERABLE))
+    {
+        return;
+    }
+    if (g_AnmManager->textures[slot].handle == 0)
+    {
+        // a white disc of radius 3 in a dark red ring out to 4.5, centred on the picture's middle (a pixel corner),
+        // each pixel 4x4 samples for smooth edges
+        u8 pixels[size * size * 4];
+        for (i32 y = 0; y < size; y++)
+        {
+            for (i32 x = 0; x < size; x++)
+            {
+                i32 white = 0, ring = 0;
+                for (i32 sy = 0; sy < 4; sy++)
+                {
+                    for (i32 sx = 0; sx < 4; sx++)
+                    {
+                        const f32 dx = x + (sx + 0.5f) / 4.0f - size / 2.0f;
+                        const f32 dy = y + (sy + 0.5f) / 4.0f - size / 2.0f;
+                        const f32 d2 = dx * dx + dy * dy;
+                        white += d2 <= 3.0f * 3.0f;
+                        ring += d2 > 3.0f * 3.0f && d2 <= 4.5f * 4.5f;
+                    }
+                }
+                u8 *px = &pixels[(y * size + x) * 4];
+                const i32 cover = white + ring;
+                // colour: white and the ring's dark red mixed by their share; alpha: the share covered
+                px[0] = cover ? (u8)((white * 255 + ring * 0x50) / cover) : 0;
+                px[1] = cover ? (u8)((white * 255) / cover) : 0;
+                px[2] = cover ? (u8)((white * 255 + ring * 0x10) / cover) : 0;
+                px[3] = (u8)(cover * 255 / 16);
+            }
+        }
+        g_AnmManager->FlushVertexBuffer();
+        g_AnmManager->CreateTextureObject();
+        g_AnmManager->textures[slot].handle = g_AnmManager->currentTextureHandle;
+        g_AnmManager->textures[slot].width = size;
+        g_AnmManager->textures[slot].height = size;
+        g_GfxBackend->SetTextureImage(size, size, PIXEL_RGBA, PIXEL_UNSIGNED_BYTE, pixels);
+
+        sprite.sourceFileIndex = slot;
+        sprite.startPixelInclusive.x = sprite.startPixelInclusive.y = 0.0f;
+        sprite.endPixelInclusive.x = sprite.endPixelInclusive.y = size;
+        sprite.textureWidth = sprite.textureHeight = size;
+        sprite.uvStart.x = sprite.uvStart.y = 0.0f;
+        sprite.uvEnd.x = sprite.uvEnd.y = 1.0f;
+        sprite.spriteId = -1;
+        sprite.widthPx = sprite.heightPx = size;
+        vm.Initialize();
+        vm.sprite = &sprite;
+        vm.flags.zWriteDisable = 1;
+    }
+    vm.pos.x = g_GameManager.arcadeRegionTopLeftPos.x + p->positionCenter.x;
+    vm.pos.y = g_GameManager.arcadeRegionTopLeftPos.y + p->positionCenter.y;
+    vm.pos.z = 0.1f;
+    g_AnmManager->DrawNoRotation(&vm);
+}
+
 ChainCallbackResult Player::OnDrawLowPrio(Player *p)
 {
     Player::DrawBulletExplosions(p);
+    DrawHitboxMarker(p);
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }
 

@@ -32,11 +32,14 @@ export SDL_VIDEO_GL_DRIVER="$PWD/lib/libGL.so.1"
 #   analog = 15k60  PND_SCAN_HZ=59.94 for the analog output at 15 kHz, 60 Hz (an NTSC set's own rate)
 #   screen = right  TH06_TATE=right: the game turned for a monitor on its side, clockwise (the OSD's Orientation cw; left: ccw
 #                   turned the other way); the playfield fills the turned screen's width, the HUD in strips above and below it
+#   hitbox = on     TH06_HITBOX=1: while focus is held, the player's hitbox shown as a white dot (as TH07 does; drawing
+#                   only: the game and its replays run the same)
 cfg() { sed -n "s/^[[:blank:]]*$1[[:blank:]]*=[[:blank:]]*\([^[:space:]]*\).*/\1/p" th06-mister.cfg 2>/dev/null | tail -n 1; }
 [ "$(cfg vsync)" = on ] && export TH06_SWAP=1
 [ "$(cfg lines)" = 240p ] && export PND_240P=1
 [ "$(cfg analog)" = 15k60 ] && export PND_SCAN_HZ=59.94
 case "$(cfg screen)" in right | left) export TH06_TATE="$(cfg screen)" ;; esac
+[ "$(cfg hitbox)" = on ] && export TH06_HITBOX=1
 if [ -f env.txt ]; then
     set -a
     . ./env.txt
