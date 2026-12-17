@@ -39,4 +39,4 @@ NotoSansCJK-Regular.ttc (the font for the game's Japanese text)
 
 launcher.sh, th06-mister.sh, ports_setup.txt, ../../Scripts/kimch_ports_setup.sh, ../../_Ports/Touhou 6.mgl
   This port's scripts (their own source), under the GPL 3.0 as the port. launcher.sh is taken from the Pinedra SDK's
-  standalone/launcher.sh (pinedra-driver, LGPL 3.0: LGPL-3.0.txt).
+  standalone/launcher.sh and stays under its licence (pinedra-driver, LGPL 3.0: LGPL-3.0.txt).
