@@ -1,0 +1,28 @@
+# mister/zip.txt: what mister/mkzip.sh puts into the MiSTer release zip, one line a file or a folder:
+#   MODE|PATH IN THE ZIP|FROM
+# FROM: a file or folder of this tree (a folder is copied whole, every file in it with MODE); @NAME: one of mkzip.sh's
+# built programs, libraries and the font (its header says where each comes from).
+# Not here: games/th06/md5sums.txt, which mkzip.sh writes last (every other file of the zip, from the card's top).
+# @VERSION@ and @COMMIT@ in the texts become mister/VERSION and the tree's commit.
+644|README-th06.txt|mister/README-mister.txt
+644|games/th06/README.txt|mister/README-mister.txt
+644|games/th06/RELEASE_NOTES.md|mister/RELEASE_NOTES.md
+755|games/th06/th06|@th06
+755|games/th06/MiSTer_TH06|@MiSTer_TH06
+644|games/th06/lib/libGL.so.1|@libGL.so.1
+644|games/th06/lib/libSDL2-2.0.so.0|@libSDL2-2.0.so.0
+644|games/th06/lib/libSDL2_image-2.0.so.0|@libSDL2_image-2.0.so.0
+644|games/th06/NotoSansCJK-Regular.ttc|@NotoSansCJK-Regular.ttc
+755|games/th06/launcher.sh|mister/launcher.sh
+644|games/th06/launcher.txt|mister/launcher.txt
+755|games/th06/th06-mister.sh|mister/th06-mister.sh
+644|games/th06/ports_setup.txt|mister/ports_setup.txt
+644|_Ports/Touhou 6.mgl|mister/sd/_Ports/Touhou 6.mgl
+755|Scripts/kimch_ports_setup.sh|mister/sd/Scripts/kimch_ports_setup.sh
+# licences and notices (THIRD-PARTY.txt names each), and MiSTer_TH06's source (the AGPL's)
+644|games/th06/licenses|mister/licences
+644|games/th06/licenses/agpl/LICENSE|mister/agpl/LICENSE
+644|games/th06/licenses/agpl/NOTICE.md|mister/agpl/NOTICE.md
+644|games/th06/licenses/agpl/UPSTREAM|mister/agpl/UPSTREAM
+644|games/th06/licenses/agpl/build-main.sh|mister/agpl/build-main.sh
+644|games/th06/licenses/agpl/main|mister/agpl/main

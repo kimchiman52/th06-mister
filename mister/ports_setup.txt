@@ -8,7 +8,21 @@ MAIN=MiSTer_TH06
 PROG=th06-mister.sh
 NEEDS="launcher.sh th06-mister.sh th06 MiSTer_TH06"
 OLD_SCRIPTS="th06_setup.sh"
+# the player's game files: Touhou 6 v1.02h's six archives (md5s of v1.02h's, a check only) and bgm/ (the music)
 files_note() {
-    ls "$HERE"/紅魔郷*.DAT > /dev/null 2>&1 ||
+    local f m bad= miss=
+    if ! ls "$HERE"/紅魔郷*.DAT > /dev/null 2>&1; then
         say "  Still to do: copy your Touhou 6 v1.02h files (紅魔郷*.DAT and the bgm folder) into games/th06."
+        return
+    fi
+    for f in "CM 13d21800450fcf94503c34863b92cae8" "ED a614e3b7e5f40fbb8c2c81fccb7776ad" \
+        "IN fa209ad27eb07c681a084b4414485e90" "MD 1183d8067f6681a877a6494337ec62e6" \
+        "ST fa78f789be707e3f518a1192ebf91c22" "TL 8932e6c99a5ff900246a2b42f9e8c541"; do
+        set -- $f
+        m=$(md5sum "$HERE/紅魔郷$1.DAT" 2> /dev/null | cut -c1-32)
+        if [ -z "$m" ]; then miss="$miss 紅魔郷$1.DAT"; elif [ "$m" != "$2" ]; then bad="$bad 紅魔郷$1.DAT"; fi
+    done
+    [ -z "$miss" ] || say "  Still to do: copy$miss from your Touhou 6 v1.02h folder into games/th06 (the game needs all six .DAT files)."
+    [ -z "$bad" ] || say "  Check your game files:$bad: not the Touhou 6 v1.02h files this port is made for (it may not run with them). Copy them from a v1.02h install."
+    ls "$HERE"/bgm/th06_*.wav > /dev/null 2>&1 || say "  Still to do: copy the bgm folder (the music, th06_01.wav ...) from your Touhou 6 v1.02h folder into games/th06."
 }

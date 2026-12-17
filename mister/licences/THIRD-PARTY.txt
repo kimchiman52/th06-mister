@@ -1,0 +1,42 @@
+Touhou 6 for MiSTer @VERSION@: licences, credits and sources
+==========================================================
+
+Everything below is in games/th06/; the licence texts named are in this folder (games/th06/licenses/).
+No file of the game Touhou Koumakyou ~ the Embodiment of Scarlet Devil is in the zip: the game reads the player's own
+copy of v1.02h. Touhou Project is (c) Team Shanghai Alice; this port is not made or endorsed by them.
+
+th06 (the game program)
+  EoSD-portable, the portable branch of the Touhou 6 decompilation (https://github.com/GensokyoClub/th06: the
+  decompilation itself is CC0 1.0; its portable branch is under the GNU General Public License 3.0), with this port's
+  MiSTer changes. GNU GPL 3.0: GPL-3.0.txt.
+  Its source: th06-mister-@VERSION@-source.zip, published beside this zip (the port's repository, branch mister,
+  commit @COMMIT@; built by mister/build-arm.sh after mister/deps-arm.sh).
+  Linked into it:
+    SDL2_ttf 2.22.0 (https://github.com/libsdl-org/SDL_ttf), zlib licence: SDL2_ttf-zlib.txt.
+    FreeType 2.13.2, as vendored by SDL2_ttf 2.22.0 (https://freetype.org), under the FreeType License: FreeType-FTL.txt.
+      Portions of this software are copyright (c) 2023 The FreeType Project (www.freetype.org). All rights reserved.
+    GCC's libgcc and libstdc++ parts, under the GPL 3 with the GCC Runtime Library Exception.
+
+MiSTer_TH06 (the game's MiSTer main program)
+  A modified MiSTer Main (https://github.com/MiSTer-devel/Main_MiSTer, GPL 3), under the GNU Affero General Public
+  License 3.0: agpl/LICENSE, agpl/NOTICE.md. Its source is in agpl/: the build script (build-main.sh), the upstream
+  commit it builds on (UPSTREAM), the change to upstream (main/main.patch) and the files added (main/).
+
+lib/libGL.so.1 (the Pinedra GPU driver), lib/libSDL2-2.0.so.0, lib/libSDL2_image-2.0.so.0
+  Pinedra Collection's runtime libraries, unmodified: pinedra-driver (https://github.com/catallo/pinedra-driver) tag
+  v0.5.81, commit f2027714addd65263a162016baf2b29a4475718f, built by its ports/runtime/build.sh (that build gives
+  these three files exactly).
+  libGL.so.1: GNU Lesser General Public License 3.0 (LGPL-3.0.txt, with the GPL 3.0 it builds on: GPL-3.0.txt). It
+    holds glyphs of DejaVu Sans Bold for its overlay: DejaVu-fonts.txt. The Pinedra logo it draws at the start and
+    the name "Pinedra" have their own terms (pinedra-driver's assets/branding/BRAND.md); this is an unmodified build.
+  libSDL2-2.0.so.0: SDL 2.30.9 (https://github.com/libsdl-org/SDL) with pinedra-driver's
+    ports/runtime/sdl2-2.30.9-pinedra.patch, zlib licence: SDL2-zlib.txt.
+  libSDL2_image-2.0.so.0: SDL2_image 2.8.2 (https://github.com/libsdl-org/SDL_image), zlib licence:
+    SDL2_image-zlib.txt; its image decoder is stb_image (public domain or MIT).
+
+NotoSansCJK-Regular.ttc (the font for the game's Japanese text)
+  Noto Sans CJK 2.004 (https://github.com/notofonts/noto-cjk), SIL Open Font License 1.1: NotoSansCJK-OFL-1.1.txt.
+
+launcher.sh, th06-mister.sh, ports_setup.txt, ../../Scripts/kimch_ports_setup.sh, ../../_Ports/Touhou 6.mgl
+  This port's scripts (their own source), under the GPL 3.0 as the port. launcher.sh is taken from the Pinedra SDK's
+  standalone/launcher.sh (pinedra-driver, LGPL 3.0: LGPL-3.0.txt).
