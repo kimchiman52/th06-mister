@@ -17,8 +17,10 @@
 #   @libSDL2-2.0.so.0   v0.5.81: Pinedra Collection's runtime, which these ports use unmodified), built by its
 #   @libSDL2_image-2.0.so.0  ports/runtime/build.sh (podman or docker) into build/mister-libs/PND_COMMIT/, once, from
 #                       the checkout PINEDRA_DRIVER (else ~/Developer/pinedra-driver); checked against the md5s below
-#   @NotoSansCJK-Regular.ttc  Noto Sans CJK 2.004 (github.com/notofonts/noto-cjk): the file FONT names (else Arch's
-#                       noto-fonts-cjk copy), checked against its md5 below
+#   @NotoSansMonoCJKjp-Regular.otf  Noto Sans Mono CJK JP, the one face of Noto Sans CJK 2.004's collection
+#                       (github.com/notofonts/noto-cjk) the game draws its text with, taken out of it by
+#                       mister/ttcface.py (face 5, tables unchanged): the collection is the file FONT names (else Arch's
+#                       noto-fonts-cjk copy); both checked against their md5s below
 # Checks before the zip: every file ports_setup.txt's NEEDS names is there; no file holds this PC's paths; no game
 # file (*.DAT, *.wav, *.anm, ...) is in it. games/th06/md5sums.txt lists every other file (cd /media/fat; md5sum -c).
 set -eu
@@ -34,6 +36,7 @@ PND_MD5_SDL=686ee3561834050d5e577a6fc62c4fc9
 PND_MD5_IMG=e5a4ea201ef4de10e581adae17084947
 FONT=${FONT:-/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc}
 FONT_MD5=2b4b13a20e2fbe92faa6b8285c12b368
+JPFONT_MD5=fcbf662c52c12b4676b2d7253a9ee410
 VERSION=$(cat "$HERE/VERSION")
 NAME=$G-mister-$VERSION
 ZIP=$OUT/$NAME.zip
@@ -41,7 +44,7 @@ SRCZIP=$OUT/$NAME-source.zip
 ST=$OUT/stage
 say() { echo "mkzip: $*"; }
 die() { echo "mkzip: $*" >&2; exit 1; }
-for t in zip unzip md5sum git podman; do command -v $t > /dev/null || die "$t is needed"; done
+for t in zip unzip md5sum git podman python3; do command -v $t > /dev/null || die "$t is needed"; done
 newer() { [ -n "$(find "$@" -newer "$1" 2> /dev/null | grep -v -x -F "$1" | head -n 1)" ]; }
 md5ok() { [ -f "$1" ] && [ "$(md5sum < "$1" | cut -d' ' -f1)" = "$2" ]; }
 [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ] || die "the tree has changes not committed: commit first"
@@ -94,13 +97,16 @@ md5ok "$LIBS/libGL.so.1" $PND_MD5_GL || die "$LIBS/libGL.so.1 is not the pinned 
 md5ok "$LIBS/libSDL2-2.0.so.0" $PND_MD5_SDL || die "$LIBS/libSDL2-2.0.so.0 is not the pinned file ($PND_MD5_SDL)"
 md5ok "$LIBS/libSDL2_image-2.0.so.0" $PND_MD5_IMG || die "$LIBS/libSDL2_image-2.0.so.0 is not the pinned file ($PND_MD5_IMG)"
 md5ok "$FONT" $FONT_MD5 || die "$FONT is not Noto Sans CJK 2.004's NotoSansCJK-Regular.ttc ($FONT_MD5): set FONT"
+JPFONT=$OUT/NotoSansMonoCJKjp-Regular.otf
+python3 -I "$HERE/ttcface.py" "$FONT" 5 "$JPFONT"
+md5ok "$JPFONT" $JPFONT_MD5 || die "$JPFONT (face 5 of $FONT) is not Noto Sans Mono CJK JP ($JPFONT_MD5)"
 
 built() {
     case $1 in
     th06) echo "$GAME" ;;
     MiSTer_TH06) echo "$MAIN" ;;
     libGL.so.1 | libSDL2-2.0.so.0 | libSDL2_image-2.0.so.0) echo "$LIBS/$1" ;;
-    NotoSansCJK-Regular.ttc) echo "$FONT" ;;
+    NotoSansMonoCJKjp-Regular.otf) echo "$JPFONT" ;;
     *) return 1 ;;
     esac
 }

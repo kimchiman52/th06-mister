@@ -12,7 +12,7 @@
 644|games/th06/lib/libGL.so.1|@libGL.so.1
 644|games/th06/lib/libSDL2-2.0.so.0|@libSDL2-2.0.so.0
 644|games/th06/lib/libSDL2_image-2.0.so.0|@libSDL2_image-2.0.so.0
-644|games/th06/NotoSansCJK-Regular.ttc|@NotoSansCJK-Regular.ttc
+644|games/th06/NotoSansMonoCJKjp-Regular.otf|@NotoSansMonoCJKjp-Regular.otf
 755|games/th06/launcher.sh|mister/launcher.sh
 644|games/th06/launcher.txt|mister/launcher.txt
 755|games/th06/th06-mister.sh|mister/th06-mister.sh

@@ -36,8 +36,8 @@ ZunResult TextHelper::CreateTextBuffer()
     TTF_Init();
 
     // Primary font is MSゴシック, which is nonfree and has to be taken from a Windows install
-    // Then Noto Sans Mono CJK JP (face 5 of Noto Sans CJK's collection; monospaced with half-width Latin, as MS Gothic
-    //   is), then Noto Sans Regular (JP); both redistributable (OFL)
+    // Then Noto Sans Mono CJK JP (face 5 of Noto Sans CJK's collection, as its own file: mister/ttcface.py; monospaced
+    //   with half-width Latin, as MS Gothic is), then Noto Sans Regular (JP); both redistributable (OFL)
     if ((g_Font = TTF_OpenFont(TH_PRIMARY_FONT_FILENAME, 10), g_Font == NULL) &&
         (std::printf("%s\n", TTF_GetError()), g_Font = TTF_OpenFontIndex(TH_CJK_FONT_FILENAME, 10, TH_CJK_FONT_FACE),
          g_Font == NULL) &&

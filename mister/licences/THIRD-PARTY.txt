@@ -34,8 +34,9 @@ lib/libGL.so.1 (the Pinedra GPU driver), lib/libSDL2-2.0.so.0, lib/libSDL2_image
   libSDL2_image-2.0.so.0: SDL2_image 2.8.2 (https://github.com/libsdl-org/SDL_image), zlib licence:
     SDL2_image-zlib.txt; its image decoder is stb_image (public domain or MIT).
 
-NotoSansCJK-Regular.ttc (the font for the game's Japanese text)
-  Noto Sans CJK 2.004 (https://github.com/notofonts/noto-cjk), SIL Open Font License 1.1: NotoSansCJK-OFL-1.1.txt.
+NotoSansMonoCJKjp-Regular.otf (the font for the game's Japanese text)
+  Noto Sans Mono CJK JP from Noto Sans CJK 2.004 (https://github.com/notofonts/noto-cjk): face 5 of its
+  NotoSansCJK-Regular.ttc as a file of its own, its tables unchanged. SIL Open Font License 1.1: NotoSansCJK-OFL-1.1.txt.
 
 launcher.sh, th06-mister.sh, ports_setup.txt, ../../Scripts/kimch_ports_setup.sh, ../../_Ports/Touhou 6.mgl
   This port's scripts (their own source), under the GPL 3.0 as the port. launcher.sh is taken from the Pinedra SDK's
