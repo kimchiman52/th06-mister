@@ -10,9 +10,9 @@
 # Kinds: off (BIN, untilted), base (BASE, untilted), right / left (TH06_TATE), right240 / left240 (and PND_240P=1),
 # pause-right / pause-left (paused at frame 900, no keys after), D / d (the paused lane's prototype modes),
 # off240 (untilted, 240p), pause-off240 / pause-right240 / pause-left240, right90 / left90 (PND_SAFE=90: the core's CRT visible area at 90%).
-M=/home/kimch/Developer/mbaacc-decomp/scratch/mister/ms.sh
+M=${MS:-$HOME/Developer/mbaacc-decomp/scratch/mister/ms.sh}
 T=/media/fat/mbaacc-test; K=/media/fat/th06-test; G=/media/fat/games/th06; LANE=${LANE:-th06Tate2}
-HERE=${HERE:-/home/kimch/Developer/th06/scratch/lane-$LANE}; LOG=$HERE/PROGRESS.log
+HERE=${HERE:-$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)/../scratch/lane-$LANE}; LOG=$HERE/PROGRESS.log
 BIN=${BIN:-$(cd "$(dirname "$0")/../.." && pwd)/build/mister/th06}; RUN=${RUN:-run}; RUNS=${RUNS:-off right}
 SECS=${SECS:-95}; SHOTS=${SHOTS:-1500,2400}
 give() {

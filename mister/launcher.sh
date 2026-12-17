@@ -14,7 +14,8 @@
 #     launcher.sh          (the boot line of an install before 2026-12-14 in linux/user-startup.sh) takes that
 #                          boot line out and starts nothing
 #     launcher.sh --stop   stops a launcher of this folder (an install before's boot daemon too)
-# Its log, with the game's output: /tmp/pnd-launcher-<md5 of this folder>.log
+# Its log, with the game's output: /tmp/pnd-launcher-<md5 of this folder>.log; a failed start's part of it is kept as
+# last-problem.log in this folder (/tmp is gone at the next boot), for the player to send
 HERE=$(cd "$(dirname "$0")" && pwd)
 TABLE=$HERE/launcher.txt
 ID=$(printf '%s' "$HERE" | md5sum | cut -c1-8)
@@ -124,6 +125,7 @@ for v in $(env | sed -n 's/^\(SDL_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 log "starting $prog on $name"
 note=/tmp/pnd-gone.$$     # the driver notes there that the core went away
 rm -f "$note"
+start=$(wc -c < "$LOG" 2> /dev/null || echo 0)   # this run's part of the log begins here
 cd "$(dirname "$prog")" && PND_GONE_NOTE=$note "$prog" < /dev/null 9>&-
 status=$?
 gone=; [ -f "$note" ] && gone=1; rm -f "$note"
@@ -131,5 +133,9 @@ log "$prog ended with $status${gone:+ (its core went away)}"
 [ $status -eq 75 ] && exit 0
 [ -n "$gone" ] && exit 0
 [ "$(corename)" = "$name" ] || exit 0       # another core was loaded meanwhile
-[ $status -ne 0 ] && log "$name: failed, back to the menu (the log above has its output)"
+if [ $status -ne 0 ]; then
+    log "$name: failed, back to the menu (the log above has its output)"
+    { echo "$(date) $name: $prog ended with $status"; tail -c +$((start + 1)) "$LOG" 2> /dev/null; } > "$HERE/last-problem.log" 2> /dev/null
+    sync
+fi
 mister_cmd "load_core $MENU"
