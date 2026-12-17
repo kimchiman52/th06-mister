@@ -22,7 +22,7 @@
 #                       mister/ttcface.py (face 5, tables unchanged): the collection is the file FONT names (else Arch's
 #                       noto-fonts-cjk copy); both checked against their md5s below
 # Checks before the zip: every file ports_setup.txt's NEEDS names is there; no file holds this PC's paths; no game
-# file (*.DAT, *.wav, *.anm, ...) is in it. games/th06/md5sums.txt lists every other file (cd /media/fat; md5sum -c).
+# file (*.DAT, *.wav, *.anm, ...) is in it.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
@@ -149,10 +149,7 @@ game=$(find "$ST" -type f \( -iname '*.dat' -o -iname '*.wav' -o -iname '*.anm' 
     -o -iname '*.msg' -o -iname '*.rpy' -o -iname '*.exe' -o -iname '*.cfg' \) | sed "s|^$ST/||")
 [ -z "$game" ] || die "a game or player file in the zip: $game"
 
-# ---- md5sums.txt, the zip and the source zip --------------------------------------------------------------------------
-(cd "$ST" && find . -type f ! -path ./games/$G/md5sums.txt | sed 's|^\./||' | LC_ALL=C sort |
-    while IFS= read -r f; do md5sum "$f"; done > games/$G/md5sums.txt)
-chmod 644 "$ST/games/$G/md5sums.txt"
+# ---- the zip ----------------------------------------------------------------------------------------------------------
 (cd "$ST" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||' | LC_ALL=C sort | xargs -d '\n' zip -q -r -X "$ZIP")
 say "$ZIP: $(unzip -Z1 "$ZIP" | grep -c -v '/$') files, $(wc -c < "$ZIP") bytes, md5 $(md5sum < "$ZIP" | cut -c1-8)"
 say "$SRCZIP: commit $COMMIT, $(wc -c < "$SRCZIP") bytes"

@@ -2,7 +2,7 @@
 #   MODE|PATH IN THE ZIP|FROM
 # FROM: a file or folder of this tree (a folder is copied whole, every file in it with MODE); @NAME: one of mkzip.sh's
 # built programs, libraries and the font (its header says where each comes from).
-# Not here: games/th06/md5sums.txt, which mkzip.sh writes last (every other file of the zip, from the card's top).
+# Not here: games/th06/launcher.txt, which Scripts/kimch_ports_setup.sh writes before it sets MiSTer_TH06 up.
 # @VERSION@ and @COMMIT@ in the texts become mister/VERSION and the tree's commit.
 644|README-th06.txt|mister/README-mister.txt
 644|games/th06/README.txt|mister/README-mister.txt
@@ -14,7 +14,6 @@
 644|games/th06/lib/libSDL2_image-2.0.so.0|@libSDL2_image-2.0.so.0
 644|games/th06/NotoSansMonoCJKjp-Regular.otf|@NotoSansMonoCJKjp-Regular.otf
 755|games/th06/launcher.sh|mister/launcher.sh
-644|games/th06/launcher.txt|mister/launcher.txt
 755|games/th06/th06-mister.sh|mister/th06-mister.sh
 644|games/th06/ports_setup.txt|mister/ports_setup.txt
 644|_Ports/Touhou 6.mgl|mister/sd/_Ports/Touhou 6.mgl
