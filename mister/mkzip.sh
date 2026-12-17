@@ -6,11 +6,10 @@
 #       th06-mister-<VERSION>.zip          the release (VERSION: mister/VERSION)
 #       th06-mister-<VERSION>-source.zip   the source of the zip's programs: this tree's commit (git archive), to be
 #                                          published beside the release (the GPL's corresponding source)
-#       th06-mister-<VERSION>.th06.unstripped   the game program with its symbols (never in the zip)
 #       stage/                             the zip unpacked
 # The tree must be committed and clean (the source zip is its commit). The programs and libraries (zip.txt's @NAME):
 #   @th06               mister/build-arm.sh DEPS (DEPS: the DEPS variable, else ../deps beside this tree, made by
-#                       mister/deps-arm.sh when missing), stripped of its symbols for the zip
+#                       mister/deps-arm.sh when missing), as built (not stripped)
 #   @MiSTer_TH06        mister/agpl/build-main.sh when build/mister-main/MiSTer_TH06 is missing or older than a file
 #                       it is built from
 #   @libGL.so.1         pinedra-driver (https://github.com/catallo/pinedra-driver) at commit PND_COMMIT below (tag
@@ -41,7 +40,7 @@ SRCZIP=$OUT/$NAME-source.zip
 ST=$OUT/stage
 say() { echo "mkzip: $*"; }
 die() { echo "mkzip: $*" >&2; exit 1; }
-for t in zip unzip llvm-strip md5sum git podman; do command -v $t > /dev/null || die "$t is needed"; done
+for t in zip unzip md5sum git podman; do command -v $t > /dev/null || die "$t is needed"; done
 newer() { [ -n "$(find "$@" -newer "$1" 2> /dev/null | grep -v -x -F "$1" | head -n 1)" ]; }
 md5ok() { [ -f "$1" ] && [ "$(md5sum < "$1" | cut -d' ' -f1)" = "$2" ]; }
 [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ] || die "the tree has changes not committed: commit first"
@@ -108,12 +107,7 @@ while IFS='|' read -r mode to from; do
     mkdir -p "$(dirname "$ST/$to")"
     if [ "${from#@}" != "$from" ]; then
         f=$(built "${from#@}") || die "zip.txt: no built input $from"
-        if [ "${from#@}" = $G ]; then
-            llvm-strip --strip-all -o "$ST/$to" "$f"
-            cp "$f" "$OUT/$NAME.$G.unstripped"
-        else
-            cp "$f" "$ST/$to"
-        fi
+        cp "$f" "$ST/$to"
         chmod "$mode" "$ST/$to"
     elif [ -d "$ROOT/$from" ]; then
         mkdir -p "$ST/$to"
