@@ -7,7 +7,6 @@ branch this port starts from is GPL 3.0) and keeps their licences. The MiSTer pa
 `mister/mkzip.sh` builds the release zip (what goes in: `mister/zip.txt`), `mister/README-mister.txt` is the player's
 install guide and `mister/RELEASE_NOTES.md` the release's notes. `mister/agpl/` (the game's MiSTer main program, a
 modified MiSTer Main) is AGPL 3.0. No game data is in this repository: players use their own Touhou 6 v1.02h files.
-Touhou Project is (c) Team Shanghai Alice; this port is not made or endorsed by them.
 
 [![Discord][discord-badge]][discord] <- click here to join discord server.
 
