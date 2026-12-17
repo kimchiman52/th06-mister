@@ -9,14 +9,13 @@ No game files are included: the port runs on the files of the game you own.
    That puts in: games/th06 (the game), _Ports/Touhou 6.mgl (the menu entry) and
    Scripts/kimch_ports_setup.sh (the setup, the same file in each of kimchiman52's port zips).
 
-2. ADD YOUR GAME FILES to games/th06/, from your PC's Touhou 6 v1.02h folder. Copy the files and
-   the bgm folder as they are; there is no folder to make by hand.
-   required:  紅魔郷CM.DAT  紅魔郷ED.DAT  紅魔郷IN.DAT  紅魔郷MD.DAT  紅魔郷ST.DAT  紅魔郷TL.DAT
-                          the game itself (all six; keep the Japanese file names as they are)
-              bgm/        the music: the folder with th06_01.wav ... th06_17.wav
-   Not needed: the .exe files, the DLLs and the rest.
-   Only v1.02h's files work. The Steam edition (th06nc.exe with a data folder) has files of
-   another kind, which the port cannot read.
+2. ADD YOUR GAME FILES. You need Touhou 6 version 1.02h (the CD release patched to 1.02h).
+   From that game's folder on your PC, copy into games/th06/:
+     紅魔郷CM.DAT  紅魔郷ED.DAT  紅魔郷IN.DAT  紅魔郷MD.DAT  紅魔郷ST.DAT  紅魔郷TL.DAT
+                  the game itself: all six, with their Japanese names unchanged
+     bgm          the music: the whole folder (th06_01.wav ... th06_17.wav)
+   Nothing else is needed (not the .exe files or the DLLs).
+   The Steam edition does not work: its files are a different kind the port cannot read.
 
 3. ONCE: in the MiSTer menu open Scripts and pick kimch_ports_setup. It shows "Touhou 6 is set up"
    (press a button to go back). It adds the game's line to the MiSTer ini you use (a copy of the
