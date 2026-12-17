@@ -4,11 +4,12 @@
 # port/mister/mkzip.sh.
 #   mister/mkzip.sh [OUTDIR]   -> OUTDIR (default build/mister-zip):
 #       th06-mister-<VERSION>.zip          the release (VERSION: mister/VERSION)
-#       th06-mister-<VERSION>-source.zip   the source of the zip's programs: this tree's commit (git archive), to be
-#                                          published beside the release (the GPL's corresponding source)
+#       th06-mister-<VERSION>-source.zip   the source of the zip's programs: the paths mister/source.txt lists,
+#                                          at this tree's commit (git archive), to be published beside the release (the GPL's corresponding source)
 #       stage/                             the zip unpacked
+#       source/                            the source zip unpacked, where th06 is built
 # The tree must be committed and clean (the source zip is its commit). The programs and libraries (zip.txt's @NAME):
-#   @th06               mister/build-arm.sh DEPS (DEPS: the DEPS variable, else ../deps beside this tree, made by
+#   @th06               source/'s mister/build-arm.sh DEPS (built from the source zip alone; DEPS: the DEPS variable, else ../deps beside this tree, made by
 #                       mister/deps-arm.sh when missing), as built (not stripped)
 #   @MiSTer_TH06        mister/agpl/build-main.sh when build/mister-main/MiSTer_TH06 is missing or older than a file
 #                       it is built from
@@ -52,9 +53,15 @@ if [ ! -f "$DEPS/arm/lib/libSDL2_ttf.a" ]; then
     say "the libraries the build links (mister/deps-arm.sh $DEPS; log $OUT/build-deps.log)"
     sh "$HERE/deps-arm.sh" "$DEPS" > "$OUT/build-deps.log" 2>&1 || { tail -n 20 "$OUT/build-deps.log"; die "deps-arm.sh failed"; }
 fi
-say "$G (mister/build-arm.sh; log $OUT/build-$G.log)"
-sh "$HERE/build-arm.sh" "$DEPS" > "$OUT/build-$G.log" 2>&1 || { tail -n 20 "$OUT/build-$G.log"; die "the build of $G failed"; }
-GAME=$ROOT/build/mister/$G
+# the source zip first, and the game built from it unpacked: a file the build needs and source.txt leaves out stops here
+rm -rf "$SRCZIP" "$OUT/source"
+git -C "$ROOT" archive --format=zip --prefix="$NAME-source/" -o "$SRCZIP" "$COMMIT" -- $(grep -v -e '^#' -e '^$' "$HERE/source.txt")
+mkdir -p "$OUT/source"
+unzip -q "$SRCZIP" -d "$OUT/source"
+SRC=$OUT/source/$NAME-source
+say "$G (mister/build-arm.sh in $SRC; log $OUT/build-$G.log)"
+sh "$SRC/mister/build-arm.sh" "$DEPS" > "$OUT/build-$G.log" 2>&1 || { tail -n 20 "$OUT/build-$G.log"; die "the build of $G from the source zip failed"; }
+GAME=$SRC/build/mister/$G
 
 MAIN=$ROOT/build/mister-main/MiSTer_TH06
 if [ ! -f "$MAIN" ] || newer "$MAIN" "$HERE/agpl/build-main.sh" "$HERE/agpl/UPSTREAM" "$HERE/agpl/main"; then
@@ -99,7 +106,7 @@ built() {
 }
 
 # ---- the stage: zip.txt's lines ---------------------------------------------------------------------------------
-rm -rf "$ST" "$ZIP" "$SRCZIP"
+rm -rf "$ST" "$ZIP"
 mkdir -p "$ST"
 while IFS='|' read -r mode to from; do
     case "$mode" in '' | '#'*) continue ;; esac
@@ -141,6 +148,5 @@ game=$(find "$ST" -type f \( -iname '*.dat' -o -iname '*.wav' -o -iname '*.anm' 
     while IFS= read -r f; do md5sum "$f"; done > games/$G/md5sums.txt)
 chmod 644 "$ST/games/$G/md5sums.txt"
 (cd "$ST" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||' | LC_ALL=C sort | xargs -d '\n' zip -q -r -X "$ZIP")
-git -C "$ROOT" archive --format=zip --prefix="$NAME-source/" -o "$SRCZIP" "$COMMIT"
 say "$ZIP: $(unzip -Z1 "$ZIP" | grep -c -v '/$') files, $(wc -c < "$ZIP") bytes, md5 $(md5sum < "$ZIP" | cut -c1-8)"
 say "$SRCZIP: commit $COMMIT, $(wc -c < "$SRCZIP") bytes"
