@@ -1,13 +1,10 @@
 Touhou 6: the Embodiment of Scarlet Devil for MiSTer (Pinedra Collection), version @VERSION@
 ==========================================================================================
 
-NEEDS: a MiSTer (DE10-Nano) with Pinedra Collection 20261213c or later installed
-(github.com/pinedra-collection/collection), and your own copy of Touhou 6 v1.02h.
-No game files are included: the port runs on the files of the game you own.
+NEEDS: a MiSTer with Pinedra Collection 20261213c or later, and your own copy of Touhou 6
+version 1.02h. No game files are included.
 
-1. UNZIP THIS ONTO THE SD CARD, at its top (where the games, _Ports and Scripts folders are).
-   That puts in: games/th06 (the game), _Ports/Touhou 6.mgl (the menu entry) and
-   Scripts/kimch_ports_setup.sh (the setup, the same file in each of kimchiman52's port zips).
+1. UNZIP THIS onto the top of the SD card.
 
 2. ADD YOUR GAME FILES. You need Touhou 6 version 1.02h (the CD release patched to 1.02h).
    From that game's folder on your PC, copy into games/th06/:
@@ -17,30 +14,14 @@ No game files are included: the port runs on the files of the game you own.
    Nothing else is needed (not the .exe files or the DLLs).
    The Steam edition does not work: its files are a different kind the port cannot read.
 
-3. ONCE: in the MiSTer menu open Scripts and pick kimch_ports_setup. It shows "Touhou 6 is set up"
-   (press a button to go back). It adds the game's line to the MiSTer ini you use (a copy of the
-   ini is kept beside it) and makes the menu entry. It also checks your game files: a missing
-   file, or one that is not v1.02h's, is named there. It sets up all of kimchiman52's ports on the
-   card at once.
+3. ONCE: in the MiSTer menu, open Scripts and pick kimch_ports_setup. It checks your game
+   files and adds the game to the menu.
 
-4. PLAY: pick _Ports > Touhou 6 in the MiSTer menu.
+4. PLAY: pick _Ports > Touhou 6.
 
 UPDATING: unzip the newer zip over it (your game files, settings, scores and replays stay), then
 pick Scripts > kimch_ports_setup once more. If you switch MiSTer to another ini, pick
 kimch_ports_setup once while that ini is in use.
-
-CONTROLS: map your pad once with the MiSTer OSD's "Define buttons" (Shot, Bomb, Focus,
-Skip, Pause and the directions); the OSD's "Button check" shows what the game sees.
-Default pad: A shot, B bomb, L focus, R skip, Start pause, d-pad or left stick moves.
-Keyboard: arrows, Z shot, X bomb, Shift focus, Esc pause, Ctrl skip.
-
-SETTINGS: in the core's OSD (vsync, orientation, hitbox, 240p/480i, 15 kHz refresh), saved in
-games/th06/th06-mister.cfg. The game's own settings, scores and replays are saved in
-games/th06 too.
-TURNED SCREEN (tate): the OSD's "Orientation" line (normal / ccw / cw) turns the picture for a
-monitor on its side (ccw: turned left, cw: turned right); it applies at Restart. On a CRT, set the
-core OSD's "CRT visible area" to about 90% in turned mode, or the score strip and the bottom HUD
-row can fall into the overscan.
 
 PROBLEMS: when the game fails to start or stops with an error, its log is kept as
 games/th06/last-problem.log on the card: send it and say what you did. RELEASE_NOTES.md in
