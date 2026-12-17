@@ -6,8 +6,7 @@ version 1.02h. No game files are included.
 
 1. UNZIP THIS onto the top of the SD card.
 
-2. ADD YOUR GAME FILES. You need Touhou 6 version 1.02h (the CD release patched to 1.02h).
-   From that game's folder on your PC, copy into games/th06/:
+2. ADD YOUR GAME FILES. From your game's folder on your PC, copy into games/th06/:
      紅魔郷CM.DAT  紅魔郷ED.DAT  紅魔郷IN.DAT  紅魔郷MD.DAT  紅魔郷ST.DAT  紅魔郷TL.DAT
                   the game itself: all six, with their Japanese names unchanged
      bgm          the music: the whole folder (th06_01.wav ... th06_17.wav)
