@@ -421,6 +421,14 @@ int main(int argc, char *argv[])
 	ssize_t k = readlink("/proc/self/exe", g_dir, sizeof g_dir - 1);
 	g_dir[k > 0 ? k : 0] = 0;
 	if (char *slash = strrchr(g_dir, '/')) *slash = 0;
+	// at the SD card's top (Pinedra Collection's package: MiSTer_TH06 there, the game in games/th06): that folder
+	{
+		char own[sizeof g_dir + 16], sub[sizeof g_dir + 32];
+		snprintf(own, sizeof own, "%s/launcher.sh", g_dir);
+		snprintf(sub, sizeof sub, "%s/games/th06/launcher.sh", g_dir);
+		if (access(own, R_OK) != 0 && access(sub, R_OK) == 0 && strlen(g_dir) + 11 < sizeof g_dir)
+			strcat(g_dir, "/games/th06");
+	}
 	snprintf(g_cfg, sizeof g_cfg, "%s/th06-mister.cfg", g_dir);
 	snprintf(g_game, sizeof g_game, "%s/th06", g_dir);
 
