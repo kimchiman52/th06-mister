@@ -3,15 +3,12 @@
 The first public release of Touhou 6: the Embodiment of Scarlet Devil on the MiSTer (DE10-Nano), drawn by the
 Pinedra GPU core (Pinedra Collection). It is the Touhou 6 decompilation's portable port, built for the MiSTer's ARM.
 
-## New in 0.1.1
-
-- A package for Pinedra Collection beside the zip, th06-mister-@VERSION@.tar.gz: Pinedra Collection installs it
-  with its own setup (Scripts/th06_setup.sh), MiSTer_TH06 at the card's top. The zip installs as before.
-- Scripts > kimch_ports_setup: Pinedra Collection's setup can run it for one port and also writes the section into
-  MiSTer.ini when MiSTer uses another ini.
-
 ## What works
 
+- Two ways to install: the zip with Scripts > kimch_ports_setup, or the package th06-mister-@VERSION@.tar.gz that
+  Pinedra Collection installs with its own setup (Scripts/th06_setup.sh, MiSTer_TH06 at the card's top). Either way
+  kimch_ports_setup writes the [TH06] section into the ini MiSTer uses, and into MiSTer.ini as well when that is
+  another file.
 - The game from your own v1.02h files: menus, stages 1 to 6 and Extra played on the MiSTer.
 - 60 fps in the heaviest play measured (stage 6 Lunatic and Extra, full power, shot held, bombing).
 - Music from the game's WAV files with the game's loop points, and the sound effects.
