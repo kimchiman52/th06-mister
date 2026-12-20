@@ -66,6 +66,12 @@ void Ahead(Kind kind, Id lang, ZunColor textColor, ZunColor shadowColor, i32 fon
 void ForgetAhead(Kind kind);
 // For the game's own text draws: a VM that showed a translation gets its own sprite back first.
 void RestoreSprite(AnmVm *vm);
+
+// Pictures: the language's replacement for the game's picture [path] ("lang/<code>/<name>", read from the card, not
+// the DATs), or null (Japanese, or no replacement): taken when a screen loads its pictures. ImageRect: sprite [index]
+// of the .anm [anmPath] as laid out for the replaced picture (x, y, w, h), false = the game's own.
+const char *ImageFor(const char *path, Id lang);
+bool ImageRect(const char *anmPath, int index, Id lang, f32 out[4]);
 // The last translated draw's text width in screen px (spell / bomb bar length).
 f32 LastWidth();
 

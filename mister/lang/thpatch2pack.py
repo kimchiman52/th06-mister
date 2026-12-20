@@ -25,7 +25,11 @@ Pack format (UTF-8, one record per line; in text fields \\ \t \n are escaped as 
     B <file> TAB <entry> TAB <key> TAB <n>  dialogue box (msgN.dat.jdiff: entry, box key "time_idx"/"time_h1_idx"),
                                             followed by n lines "L TAB <text>" or "N" (a JSON null: no line)
     E <file> TAB <line> TAB <n>             ending block at that line of the .end file, followed by n "L TAB <text>"
+    F <name>                                a replaced picture, in the folder <pack without .txt>/ beside the pack
+    R <anm> TAB <i> TAB <x> TAB <y> TAB <w> TAB <h>   sprite i of that .anm as base_tsa lays it out for the replaced
+                                            pictures (the game uses it with a replaced picture only)
 """
+import struct
 import json
 import os
 import re
@@ -158,6 +162,20 @@ def numkey(k):
     return int(k) if re.fullmatch(r'-?\d+', k) else None
 
 
+def png_core(data):
+    """A PNG with only the chunks that make the picture (IHDR, PLTE, tRNS, IDAT, IEND): some of thpatch's carry a broken
+    colour-profile chunk (a wrong checksum) that image readers refuse; profiles and text are not used by the game."""
+    if data[:8] != b'\x89PNG\r\n\x1a\n':
+        return data
+    out, o = [data[:8]], 8
+    while o + 8 <= len(data):
+        n, t = struct.unpack('>I4s', data[o:o + 8])
+        if t in (b'IHDR', b'PLTE', b'tRNS', b'IDAT', b'IEND'):
+            out.append(data[o:o + 12 + n])
+        o += 12 + n
+    return b''.join(out)
+
+
 def convert(root, game, lang, out):
     missing = []
     chain = patch_chain(root, 'lang_' + lang, missing=missing)
@@ -222,6 +240,43 @@ def convert(root, game, lang, out):
             lines = [pk.text(x) for x in d[k]['lines'] if isinstance(x, str)]
             rec.append('E %s\t%d\t%d' % (file, numkey(k), len(lines)))
             rec.extend('L\t' + esc(x) for x in lines)
+
+    # pictures: the language's replaced images (a later patch's file wins), copied beside the pack into <out without
+    # .txt>/ (the game takes one only when its size is the texture's own; one it cannot read leaves the original);
+    # thcrap's own picture titles (ti_*) have no original and are left out; "F <name>" records list them. The sprite rectangles of base_tsa's
+    # replacement ANM files (the same files with some sprites made wider for the translated pictures): "R" records,
+    # used by the game with a replaced picture only. text.anm / music01.anm / music02.anm are the game's text sprites,
+    # which the translation draws itself: left out.
+    imgdir = os.path.splitext(out)[0]
+    imgs = {}
+    for p in chain:
+        d = os.path.join(root, p, game)
+        if os.path.isdir(d):
+            for n in os.listdir(d):
+                if re.fullmatch(r'[0-9a-z_]+\.(png|jpg)', n) and not n.startswith('ti_'):
+                    imgs[n] = os.path.join(d, n)
+    if os.path.isdir(imgdir):
+        for n in os.listdir(imgdir):
+            os.remove(os.path.join(imgdir, n))
+    os.makedirs(imgdir, exist_ok=True)
+    for n, src in sorted(imgs.items()):
+        with open(src, 'rb') as fi:
+            data = fi.read()
+        if n.endswith('.png'):
+            data = png_core(data)
+        with open(os.path.join(imgdir, n), 'wb') as fo:
+            fo.write(data)
+        rec.append('F %s' % n)
+    tsa = os.path.join(root, 'base_tsa', game)
+    if imgs and os.path.isdir(tsa):
+        for n in sorted(os.listdir(tsa)):
+            if not n.endswith('.anm') or n in ('text.anm', 'music01.anm', 'music02.anm'):
+                continue
+            d = open(os.path.join(tsa, n), 'rb').read()
+            ns = struct.unpack_from('<i', d, 0)[0]
+            for i, so in enumerate(struct.unpack_from('<%dI' % ns, d, 64)):
+                x, y, w, h = struct.unpack_from('<ffff', d, so + 4)
+                rec.append('R %s\t%d\t%g\t%g\t%g\t%g' % (n, i, x, y, w, h))
 
     rec.append('# translator notes left out: %d' % pk.tlnotes)
     with open(out, 'w', encoding='utf-8', newline='\n') as f:

@@ -21,7 +21,8 @@
 #                       the checkout PINEDRA_DRIVER (else ~/Developer/pinedra-driver); checked against the md5s below
 #   @NotoSans-SemiCondensed.ttf  Noto Sans SemiCondensed (the translations' Latin text: narrower than the CJK font's),
 #                       the file LATINFONT names (else Arch's noto-fonts-extra copy), checked against its md5 below
-#   @lang/<code>.txt    the language packs (English, Korean, Chinese, French, Spanish): mister/lang/thpatch2pack.py run
+#   @lang/<code>.txt    the language packs (English, Korean, Chinese, French, Spanish; @lang/<code>: a pack's replaced
+#                       pictures): mister/lang/thpatch2pack.py run
 #                       on thpatch's patch folders as served (THPATCH: the folder holding lang_en/, base_tsa/, ...;
 #                       else scratch/lane-thLang/dl/repo/patches in this tree)
 #   @NotoSansMonoCJKjp-Regular.otf  Noto Sans Mono CJK JP, the one face of Noto Sans CJK 2.004's collection
@@ -127,6 +128,7 @@ built() {
     NotoSansMonoCJKjp-Regular.otf) echo "$JPFONT" ;;
     NotoSans-SemiCondensed.ttf) echo "$LATINFONT" ;;
     lang/*.txt) [ -f "$OUT/$1" ] && echo "$OUT/$1" ;;
+    lang/*) [ -d "$OUT/$1" ] && echo "$OUT/$1" ;;
     *) return 1 ;;
     esac
 }
@@ -140,8 +142,14 @@ while IFS='|' read -r mode to from; do
     mkdir -p "$(dirname "$ST/$to")"
     if [ "${from#@}" != "$from" ]; then
         f=$(built "${from#@}") || die "zip.txt: no built input $from"
-        cp "$f" "$ST/$to"
-        chmod "$mode" "$ST/$to"
+        if [ -d "$f" ]; then
+            mkdir -p "$ST/$to"
+            cp -R "$f/." "$ST/$to/"
+            find "$ST/$to" -type f -exec chmod "$mode" {} +
+        else
+            cp "$f" "$ST/$to"
+            chmod "$mode" "$ST/$to"
+        fi
     elif [ -d "$ROOT/$from" ]; then
         mkdir -p "$ST/$to"
         cp -R "$ROOT/$from/." "$ST/$to/"

@@ -704,6 +704,25 @@ const LangPack *Pack(Id lang)
     return lang != JA && lang < COUNT && s_Ready[lang].load(std::memory_order_acquire) ? &s_Packs[lang] : NULL;
 }
 
+const char *ImageFor(const char *path, Id lang)
+{
+    const LangPack *pk = Pack(lang);
+    const char *base = Basename(path);
+    if (pk == NULL || !pk->HasImage(base))
+    {
+        return NULL;
+    }
+    static char buf[128];
+    std::snprintf(buf, sizeof(buf), "lang/%s/%s", kCodes[lang], base);
+    return buf;
+}
+
+bool ImageRect(const char *anmPath, int index, Id lang, f32 out[4])
+{
+    const LangPack *pk = Pack(lang);
+    return pk != NULL && pk->ImageRect(Basename(anmPath), index, out);
+}
+
 const char *Name(Id lang)
 {
     return lang < COUNT ? kNames[lang] : "?";

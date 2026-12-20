@@ -15,10 +15,15 @@
 644|games/th06/NotoSansMonoCJKjp-Regular.otf|@NotoSansMonoCJKjp-Regular.otf
 644|games/th06/NotoSans-SemiCondensed.ttf|@NotoSans-SemiCondensed.ttf
 644|games/th06/lang/en.txt|@lang/en.txt
+644|games/th06/lang/en|@lang/en
 644|games/th06/lang/ko.txt|@lang/ko.txt
+644|games/th06/lang/ko|@lang/ko
 644|games/th06/lang/zh-hans.txt|@lang/zh-hans.txt
+644|games/th06/lang/zh-hans|@lang/zh-hans
 644|games/th06/lang/fr.txt|@lang/fr.txt
+644|games/th06/lang/fr|@lang/fr
 644|games/th06/lang/es.txt|@lang/es.txt
+644|games/th06/lang/es|@lang/es
 755|games/th06/launcher.sh|mister/launcher.sh
 755|games/th06/th06-mister.sh|mister/th06-mister.sh
 644|games/th06/ports_setup.txt|mister/ports_setup.txt
