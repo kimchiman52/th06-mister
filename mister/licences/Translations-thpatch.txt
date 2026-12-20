@@ -1,0 +1,28 @@
+The translations (lang/*.txt)
+============================
+
+The English, Korean, Simplified Chinese, French and Spanish text is the work of the contributors of Touhou Patch
+Center (https://www.thpatch.net), taken from its thcrap patch repository (repository "thpatch", contact
+network@thpatch.net, server https://srv.thpatch.net/, and the "nmlgc" repository it uses, server
+https://mirrors.thpatch.net/nmlgc/), fetched on 2026-12-20. No individual translator is named in the files fetched.
+
+The patches used, as the patches' own patch.js files name them:
+  lang_en             English language pack (thpatch)
+  lang_ko             Korean language pack (thpatch)
+  lang_zh-hans        Simplified Chinese language pack (thpatch)
+  lang_fr             French language pack (thpatch; built on lang_en, whose lines it uses where it has none)
+  lang_es             Spanish community translations (thpatch)
+  and the patches they depend on, as far as their data is used:
+  base_tsa            Basic support for Team Shanghai Alice games (nmlgc): the shared name and title strings
+  script_latin        Shared data for languages using Latin script (nmlgc): the shared name strings
+  western_name_order  Western name order (nmlgc): the character names in western order
+  (lang_zh-hans also depends on script_zh-hans "tsa", from https://mirrors.thpatch.net/script_zh-hans/tsa/; none of
+  its data is used here.)
+
+They were converted to this port's own format by mister/lang/thpatch2pack.py (in the source zip); the translator
+notes the patches carry are left out. No licence for the translations was found in the files fetched: they remain
+their translators' work.
+
+The rules by which the text replaces the game's (patch order, which line replaces which) follow thcrap, the Touhou
+Community Reliant Automatic Patcher (https://github.com/thpatch/thcrap), released under the Unlicense; they are
+reimplemented here, no thcrap code is used.
