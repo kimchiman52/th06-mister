@@ -33,6 +33,11 @@ class LangPack
     };
     std::vector<Item> AllText() const;
 
+    // A replaced picture of that name (the file's name, e.g. "front.png") in the pack's picture folder.
+    bool HasImage(const std::string &name) const;
+    // Sprite [index] of [anm] ("front.anm") as the replaced pictures lay it out: x, y, w, h; false = the game's own.
+    bool ImageRect(const std::string &anm, int index, float out[4]) const;
+
   private:
     std::map<std::string, std::string> strings;
     std::map<int, std::string> spells, themes, stages;
@@ -40,4 +45,6 @@ class LangPack
     std::map<std::string, MsgPatch::Box> boxes;    // "file\tentry\tkey"
     std::map<std::string, bool> msgEntries;        // "file\tentry"
     std::map<std::string, std::vector<std::string>> endBlocks; // "file\tline"
+    std::map<std::string, bool> images;
+    std::map<std::string, std::vector<float>> rects; // "anm\tindex": x y w h
 };

@@ -42,7 +42,7 @@ NotoSans-SemiCondensed.ttf (the font for the translations' Latin text)
   Noto Sans SemiCondensed 2.015 (https://github.com/notofonts/latin-greek-cyrillic), unchanged. SIL Open Font
   License 1.1: NotoSans-OFL-1.1.txt.
 
-lang/*.txt (the translations: English, Korean, Chinese, French, Spanish)
+lang/*.txt, lang/*/ (the translations and their pictures: English, Korean, Chinese, French, Spanish)
   The work of the contributors of Touhou Patch Center (https://www.thpatch.net), from its thcrap patches, put in this
   port's own format by mister/lang/thpatch2pack.py; no licence for them was found. The patches used, where they come
   from and when: Translations-thpatch.txt.

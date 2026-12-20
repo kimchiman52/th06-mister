@@ -14,10 +14,18 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <condition_variable>
 #include <cstring>
+#include <deque>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <thread>
+#include <unistd.h>
+#include <unordered_map>
 
 
 namespace Lang
@@ -44,11 +52,25 @@ constexpr i32 kTexW = 1024, kTexH = 1024, kRows = kTexH / 16;
 u8 *s_TexData;
 AnmLoadedSprite s_Sprites[kRows];
 const AnmLoadedSprite *s_Orig[kRows];
-SDL_Surface *s_Buf; // the 2x drawing buffer, as the game's g_TextBufferSurface
-TTF_Font *s_Latin, *s_Cjk;
-bool s_FontsTried;
+bool s_Unanchored[kRows]; // the VM showing the row had its anchor-left flag taken off (byCentre)
+f32 s_OrigScaleX[kRows];  // the VM's own matrix x scale (SetActiveSprite: the sprite's width / its texture's), which
+                          // Draw2 sizes the sprite by
 std::vector<int> s_Tabs; // thcrap keeps tab stops between lines
 f32 s_LastWidth;
+
+// What one thread draws with: SDL_ttf fonts and the 2x buffer are used by one thread each (the game thread's, and the
+// draw-ahead thread's)
+struct Renderer
+{
+    SDL_Surface *buf = NULL; // the 2x drawing buffer, as the game's g_TextBufferSurface
+    TTF_Font *latin = NULL, *cjk = NULL;
+    bool fontsTried = false;
+    TTF_Font *sized[2] = {};
+    int sizes[2] = {};
+    i32 dirtyW = 0;
+};
+Renderer s_Main;
+std::mutex s_FontOpen; // FreeType's library is shared: fonts are opened one at a time
 
 struct Geom
 {
@@ -56,21 +78,27 @@ struct Geom
     i32 wa, wb; // the room for the text inside the sprite
     i32 align;  // 0 left, 1 centre, 2 right
     f32 posX;   // < 0: the VM's own position
+    bool byCentre = false; // a sprite the game places by its left edge (anchor left) placed by its centre instead,
+                           // so that a wider one grows to the left as well
 };
 // Each kind's room, chosen so the text stays where the game shows it (same anchor side) and inside the playfield (32 to
 // 416) or the screen: dialogue starts at 48 instead of 96 (the box is drawn 40 to 408 for it); the spell name keeps its
-// right edge at 384 (the sprite's centre 256 + 128), the bomb name its left edge at 64 (centre 192 - 128).
+// right edge at 384 (the sprite's centre 256 + 128), the bomb name its left edge at 64 (centre 192 - 128). The stage
+// title stays centred on the playfield (its sprite is placed by its centre 224: now 36 to 412); the song line's sprite
+// is placed by its left edge P (text.anm script 1 slides P to 127.5 in the playfield): placed by its centre at P
+// instead and 512 wide, it keeps its right edge at P + 256 (screen 414) and its text may start at P - 124 (screen 36);
+// the result screen's spell names (placed by their left edge, 108) may run to 395, before the counts (from about 400).
 const Geom kGeom[KIND_COUNT] = {
     /* DIALOGUE */ {352, 0, 352, 0, 48.0f},
     /* INTRO */ {384, 0, 320, 2, -1.0f},
     /* BOMB */ {440, 92, 440, 0, -1.0f},
     /* SPELL */ {440, 0, 348, 2, -1.0f},
-    /* STAGE */ {256, 0, 256, 1, -1.0f},
-    /* SONG */ {256, 0, 256, 2, -1.0f},
+    /* STAGE */ {376, 0, 376, 1, -1.0f},
+    /* SONG */ {512, 132, 512, 2, -1.0f, true},
     /* ENDING */ {560, 0, 560, 0, 40.0f},
     /* MUSIC_TITLE */ {256, 0, 256, 0, -1.0f},
     /* MUSIC_COMMENT */ {560, 0, 560, 0, 40.0f},
-    /* RESULT_SPELL */ {256, 0, 256, 0, -1.0f},
+    /* RESULT_SPELL */ {288, 0, 287, 0, -1.0f},
     /* RESULT_NAME */ {256, 0, 256, 1, -1.0f},
 };
 
@@ -156,57 +184,56 @@ bool IsOurs(const AnmLoadedSprite *s)
 
 // TTF_SetFontSize empties the font's glyph cache (SDL_ttf 2.22): set a size only when it changes, so a run of lines at
 // one size renders from the cache
-void SetSize(TTF_Font *font, int px)
+void SetSize(Renderer &r, TTF_Font *font, int px)
 {
-    static TTF_Font *fonts[2];
-    static int sizes[2];
     for (int i = 0; i < 2; i++)
     {
-        if (fonts[i] == font || fonts[i] == NULL)
+        if (r.sized[i] == font || r.sized[i] == NULL)
         {
-            if (fonts[i] != font || sizes[i] != px)
+            if (r.sized[i] != font || r.sizes[i] != px)
             {
                 TTF_SetFontSize(font, px);
             }
-            fonts[i] = font;
-            sizes[i] = px;
+            r.sized[i] = font;
+            r.sizes[i] = px;
             return;
         }
     }
     TTF_SetFontSize(font, px);
 }
 
-void OpenFonts()
+void OpenFonts(Renderer &r)
 {
-    if (s_FontsTried)
+    if (r.fontsTried)
     {
         return;
     }
-    s_FontsTried = true;
-    s_Cjk = TTF_OpenFontIndex(TH_CJK_FONT_FILENAME, 30, TH_CJK_FONT_FACE);
-    if (s_Cjk == NULL)
+    r.fontsTried = true;
+    std::lock_guard<std::mutex> lock(s_FontOpen);
+    r.cjk = TTF_OpenFontIndex(TH_CJK_FONT_FILENAME, 30, TH_CJK_FONT_FACE);
+    if (r.cjk == NULL)
     {
-        s_Cjk = TTF_OpenFont(TH_FALLBACK_FONT_FILENAME, 30);
+        r.cjk = TTF_OpenFont(TH_FALLBACK_FONT_FILENAME, 30);
     }
-    s_Latin = TTF_OpenFont(kLatinFont, 30);
-    if (s_Latin == NULL)
+    r.latin = TTF_OpenFont(kLatinFont, 30);
+    if (r.latin == NULL && &r == &s_Main)
     {
         std::fprintf(stderr, "th06 lang: no %s, Latin text in the CJK font\n", kLatinFont);
     }
 }
 
 // The 2x drawing buffer: as wide as the longest line of any pack at 2x (922 px, a Spanish note line) and more
-bool EnsureBuf()
+bool EnsureBuf(Renderer &r)
 {
-    if (s_Buf == NULL)
+    if (r.buf == NULL)
     {
-        s_Buf = SDL_CreateRGBSurfaceWithFormat(0, 2048, 64, 32, SDL_PIXELFORMAT_RGBA32);
-        if (s_Buf != NULL)
+        r.buf = SDL_CreateRGBSurfaceWithFormat(0, 2048, 64, 32, SDL_PIXELFORMAT_RGBA32);
+        if (r.buf != NULL)
         {
-            SDL_SetSurfaceBlendMode(s_Buf, SDL_BLENDMODE_NONE);
+            SDL_SetSurfaceBlendMode(r.buf, SDL_BLENDMODE_NONE);
         }
     }
-    return s_Buf != NULL;
+    return r.buf != NULL;
 }
 
 bool EnsureTexture()
@@ -216,7 +243,7 @@ bool EnsureTexture()
         return true;
     }
     s_TexData = (u8 *)std::calloc((size_t)kTexW * kTexH, 4);
-    if (s_TexData == NULL || !EnsureBuf())
+    if (s_TexData == NULL || !EnsureBuf(s_Main))
     {
         return false;
     }
@@ -229,13 +256,13 @@ bool EnsureTexture()
 
 // The game's colour gradient over the drawn text (TextHelper::InvertAlpha: darker toward the bottom), for a buffer of
 // [w] x [h] px standing for the game's 640 px wide one
-void Gradient(i32 w, i32 h, i32 fontHeight)
+void Gradient(SDL_Surface *buf, i32 w, i32 h, i32 fontHeight)
 {
     const i32 area = 512 * (fontHeight * 2 + 6);
-    SDL_LockSurface(s_Buf);
+    SDL_LockSurface(buf);
     for (i32 y = 0; y < h; y++)
     {
-        u8 *p = (u8 *)s_Buf->pixels + y * s_Buf->pitch;
+        u8 *p = (u8 *)buf->pixels + y * buf->pitch;
         for (i32 x = 0; x < w; x++, p += 4)
         {
             const i32 i = y * 640 + x * 640 / std::max(w, 1);
@@ -253,43 +280,44 @@ void Gradient(i32 w, i32 h, i32 fontHeight)
             }
         }
     }
-    SDL_UnlockSurface(s_Buf);
+    SDL_UnlockSurface(buf);
 }
 // Draws [text] as [kind] into one 16 px row of [kTexW] RGBA pixels (the game's look: shadow, gradient, halved 2x
 // drawing); returns the drawn width in screen px, -1 without fonts. [naturalW2]: the line's width before any narrowing,
 // at 2x.
-i32 RenderRow(Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor shadowColor, const char *text, u8 *rowData,
-              i32 *naturalW2)
+i32 RenderRow(Renderer &r, Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor shadowColor,
+              const char *text, u8 *rowData, i32 *naturalW2, std::vector<int> &tabs)
 {
     const Geom &g = kGeom[kind];
-    if (!EnsureBuf())
+    if (!EnsureBuf(r))
     {
         return -1;
     }
-    OpenFonts();
+    SDL_Surface *const buf = r.buf;
+    OpenFonts(r);
     const bool latin = lang == EN || lang == FR || lang == ES;
     TextLayout::FontSet fonts;
-    fonts.main = latin && s_Latin != NULL ? s_Latin : s_Cjk;
-    fonts.fallback = fonts.main == s_Cjk ? NULL : s_Cjk;
+    fonts.main = latin && r.latin != NULL ? r.latin : r.cjk;
+    fonts.fallback = fonts.main == r.cjk ? NULL : r.cjk;
     if (fonts.main == NULL)
     {
         return -1;
     }
 
-    SetSize(fonts.main, fontHeight * 2);
+    SetSize(r, fonts.main, fontHeight * 2);
     if (fonts.fallback != NULL)
     {
-        SetSize(fonts.fallback, fontHeight * 2);
+        SetSize(r, fonts.fallback, fontHeight * 2);
     }
     // the text's baseline where MS Gothic's is (TextHelper::RenderTextToTexture)
     const i32 baselineShift = std::max(0, TTF_FontAscent(fonts.main) - (i32)(fontHeight * 2 * 0.86f + 0.5f));
 
     TextLayout::Line line;
     const i32 room = g.wb - g.wa;
-    TextLayout::Lay(text, fonts, room * 2, s_Tabs, line);
+    TextLayout::Lay(text, fonts, room * 2, tabs, line);
     const i32 left = std::min(0, line.left);
     const i32 contentW2 = std::max(line.right - left + 3, 2); // + the shadow's 3 px
-    const i32 bufW = std::min(contentW2 + 2, s_Buf->w);
+    const i32 bufW = std::min(contentW2 + 2, buf->w);
     if (naturalW2 != NULL)
     {
         *naturalW2 = contentW2;
@@ -297,40 +325,39 @@ i32 RenderRow(Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor s
     const i32 bufH = fontHeight * 2 + 6;
 
     // only what the last line drew is cleared
-    static i32 dirtyW = 0;
-    SDL_Rect clear{0, 0, std::max(dirtyW, bufW), s_Buf->h};
-    SDL_FillRect(s_Buf, &clear, 0);
-    dirtyW = bufW;
+    SDL_Rect clear{0, 0, std::max(r.dirtyW, bufW), buf->h};
+    SDL_FillRect(buf, &clear, 0);
+    r.dirtyW = bufW;
     // each run rendered once, in the text colour; its shadow is the same coverage in the shadow colour, copied whole
     // at (+3, +2) as the game's shadow blit (no blending); then the text over it where its alpha is not 0
     const SDL_Color tc{(u8)(textColor & 0xff), (u8)((textColor >> 8) & 0xff), (u8)((textColor >> 16) & 0xff), 0xff};
     const u8 sr = shadowColor & 0xff, sg = (shadowColor >> 8) & 0xff, sb = (shadowColor >> 16) & 0xff;
     std::vector<std::pair<SDL_Surface *, SDL_Point>> drawn;
-    for (const TextLayout::Run &r : line.runs)
+    for (const TextLayout::Run &run : line.runs)
     {
-        const int old = TTF_GetFontStyle(r.font);
-        TTF_SetFontStyle(r.font, r.style);
-        SDL_Surface *rs = TTF_RenderUTF8_Blended(r.font, r.text.c_str(), tc);
-        TTF_SetFontStyle(r.font, old);
+        const int old = TTF_GetFontStyle(run.font);
+        TTF_SetFontStyle(run.font, run.style);
+        SDL_Surface *rs = TTF_RenderUTF8_Blended(run.font, run.text.c_str(), tc);
+        TTF_SetFontStyle(run.font, old);
         SDL_Surface *t = rs != NULL ? SDL_ConvertSurfaceFormat(rs, SDL_PIXELFORMAT_RGBA32, 0) : NULL;
         SDL_FreeSurface(rs);
         if (t != NULL)
         {
-            const i32 dy = r.font != fonts.main ? TTF_FontAscent(fonts.main) - TTF_FontAscent(r.font) : 0;
-            drawn.push_back({t, SDL_Point{r.x - left, -baselineShift + dy}});
+            const i32 dy = run.font != fonts.main ? TTF_FontAscent(fonts.main) - TTF_FontAscent(run.font) : 0;
+            drawn.push_back({t, SDL_Point{run.x - left, -baselineShift + dy}});
         }
     }
-    SDL_LockSurface(s_Buf);
+    SDL_LockSurface(buf);
     for (int pass = shadowColor != COLOR_WHITE ? 0 : 1; pass < 2; pass++)
     {
         for (auto &[t, at] : drawn)
         {
             const i32 ox = at.x + (pass == 0 ? 3 : 0), oy = at.y + (pass == 0 ? 2 : 0);
-            for (i32 y = std::max(0, -oy); y < t->h && oy + y < s_Buf->h; y++)
+            for (i32 y = std::max(0, -oy); y < t->h && oy + y < buf->h; y++)
             {
                 const u8 *src = (const u8 *)t->pixels + y * t->pitch;
-                u8 *dst = (u8 *)s_Buf->pixels + (oy + y) * s_Buf->pitch;
-                for (i32 x = std::max(0, -ox); x < t->w && ox + x < s_Buf->w; x++)
+                u8 *dst = (u8 *)buf->pixels + (oy + y) * buf->pitch;
+                for (i32 x = std::max(0, -ox); x < t->w && ox + x < buf->w; x++)
                 {
                     const u8 *sp = src + x * 4;
                     u8 *dp = dst + (ox + x) * 4;
@@ -349,12 +376,12 @@ i32 RenderRow(Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor s
             }
         }
     }
-    SDL_UnlockSurface(s_Buf);
+    SDL_UnlockSurface(buf);
     for (auto &d : drawn)
     {
         SDL_FreeSurface(d.first);
     }
-    Gradient(bufW, bufH, fontHeight);
+    Gradient(buf, bufW, bufH, fontHeight);
 
     // Into our texture's row: halved as the game halves its 2x drawing; a line wider than its room is narrowed to fit
     // (the fit rule's last step), never cut
@@ -372,12 +399,240 @@ i32 RenderRow(Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor s
     {
         SDL_Rect src{0, 0, std::max(srcW, 1), fontHeight * 2 - 2};
         SDL_Rect dst{dx, 0, std::max(dstW, 1), 16};
-        SDL_SoftStretchLinear(s_Buf, &src, rowSurf, &dst);
+        SDL_SoftStretchLinear(buf, &src, rowSurf, &dst);
         SDL_FreeSurface(rowSurf);
     }
     return dstW;
 }
+
+// ---- drawing ahead: a thread of its own (with its own fonts and buffer) draws the texts a stage will show before they
+// are shown, so the game thread only copies the row in. Lines whose markup reads or sets the tab stops kept between lines
+// are left to the game thread (those stops follow the game thread's order of draws).
+struct Job
+{
+    Kind kind;
+    Id lang;
+    i32 fontHeight;
+    ZunColor textColor, shadowColor;
+    std::string text;
+    i32 state = 0; // 0 waiting, 1 being drawn, 2 drawn, 3 failed or dropped
+    i32 dstW = 0;
+    std::vector<u8> pixels; // 16 rows of the kind's sprite width (kGeom w), RGBA
+};
+// never destroyed: the thread still waits on them when the game exits (glibc's condition variable destructor would wait
+// for it)
+std::mutex &s_AheadMutex = *new std::mutex;
+std::condition_variable &s_AheadWork = *new std::condition_variable, &s_AheadDone = *new std::condition_variable;
+std::deque<std::shared_ptr<Job>> &s_AheadQueue = *new std::deque<std::shared_ptr<Job>>;
+std::unordered_map<std::string, std::shared_ptr<Job>> &s_AheadCache =
+    *new std::unordered_map<std::string, std::shared_ptr<Job>>;
+bool s_AheadThread;
+int s_AheadLang = JA; // the language the base set (titles, songs, bombs, spells) was queued for
+const bool s_NoAhead = std::getenv("TH06_NOAHEAD") != NULL;
+
+std::string AheadKey(Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor shadowColor, const char *text)
+{
+    char head[64];
+    std::snprintf(head, sizeof(head), "%d/%d/%d/%x/%x/", kind, lang, fontHeight, (unsigned)textColor,
+                  (unsigned)shadowColor);
+    return std::string(head) + text;
+}
+
+void AheadThread()
+{
+    // below the game thread: it takes the second core's spare time
+    setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
+    Renderer r;
+    std::vector<int> tabs;
+    std::vector<u8> row((size_t)16 * kTexW * 4);
+    std::unique_lock<std::mutex> lock(s_AheadMutex);
+    for (;;)
+    {
+        while (s_AheadQueue.empty())
+        {
+            s_AheadWork.wait(lock);
+        }
+        std::shared_ptr<Job> j = s_AheadQueue.front();
+        s_AheadQueue.pop_front();
+        if (j->state != 0)
+        {
+            continue;
+        }
+        j->state = 1;
+        lock.unlock();
+        tabs.clear();
+        const i32 dstW = RenderRow(r, j->kind, j->lang, j->fontHeight, j->textColor, j->shadowColor, j->text.c_str(),
+                                   row.data(), NULL, tabs);
+        const i32 w = kGeom[j->kind].w;
+        std::vector<u8> px((size_t)16 * w * 4);
+        for (i32 y = 0; y < 16; y++)
+        {
+            std::memcpy(&px[(size_t)y * w * 4], &row[(size_t)y * kTexW * 4], (size_t)w * 4);
+        }
+        lock.lock();
+        j->pixels = std::move(px);
+        j->dstW = dstW;
+        j->state = dstW >= 0 ? 2 : 3;
+        s_AheadDone.notify_all();
+    }
+}
+
+// Whether [text]'s layout depends on the tab stops kept between lines or sets them: a markup token without its own
+// tab end (<cmds$text> with no second $) reads them, a t command writes them (TextLayout::Lay)
+bool UsesTabs(const char *text)
+{
+    for (const char *p = std::strchr(text, '<'); p != NULL; p = std::strchr(p + 1, '<'))
+    {
+        const char *end = std::strchr(p, '>');
+        if (end == NULL)
+        {
+            return true;
+        }
+        const char *d1 = (const char *)std::memchr(p, '$', end - p);
+        const char *d2 = d1 != NULL ? (const char *)std::memchr(d1 + 1, '$', end - d1 - 1) : NULL;
+        if (d2 == NULL || std::memchr(p, 't', d1 - p) != NULL)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Queues one text (the caller holds s_AheadMutex)
+void QueueLocked(Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor shadowColor, const char *text)
+{
+    if (text == NULL || UsesTabs(text))
+    {
+        return;
+    }
+    const std::string key = AheadKey(kind, lang, fontHeight, textColor, shadowColor, text);
+    if (s_AheadCache.count(key) != 0)
+    {
+        return;
+    }
+    auto j = std::make_shared<Job>();
+    j->kind = kind;
+    j->lang = lang;
+    j->fontHeight = fontHeight;
+    j->textColor = textColor;
+    j->shadowColor = shadowColor;
+    j->text = text;
+    s_AheadCache[key] = j;
+    s_AheadQueue.push_back(j);
+    if (!s_AheadThread)
+    {
+        s_AheadThread = true;
+        std::thread(AheadThread).detach();
+    }
+    s_AheadWork.notify_one();
+}
+
+// Drops the texts of [kind] (KIND_COUNT: every kind) that are not in language [keep] (COUNT: none kept)
+void DropLocked(Kind kind, int keep)
+{
+    for (auto it = s_AheadCache.begin(); it != s_AheadCache.end();)
+    {
+        if ((kind == KIND_COUNT || it->second->kind == kind) && it->second->lang != keep && it->second->state != 1)
+        {
+            if (it->second->state == 0)
+            {
+                it->second->state = 3; // still queued: skipped
+            }
+            it = s_AheadCache.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
+// The base set of a language, queued when it becomes the language: every stage's title and song lines, the bomb names
+// and every spell card name, in the colours and font sizes Gui draws them with (the stage start, ShowBombNamePortrait,
+// ShowSpellcard)
+void QueueBase(Id lang)
+{
+    const LangPack *pack = Pack(lang);
+    std::lock_guard<std::mutex> lock(s_AheadMutex);
+    DropLocked(KIND_COUNT, lang);
+    if (pack == NULL || s_NoAhead)
+    {
+        return;
+    }
+    const ZunColor cyan = COLOR_RGB(COLOR_LIGHTCYAN), black = COLOR_RGB(COLOR_BLACK);
+    const char *fmt = pack->String("th06 BGM In-game format");
+    for (int stage = 1; stage <= 7; stage++)
+    {
+        QueueLocked(KIND_STAGE, lang, 15, cyan, black, pack->Stage(stage));
+        for (int song = 0; song < 2; song++)
+        {
+            const char *title = pack->Theme(stage * 2 + song);
+            if (title != NULL)
+            {
+                char line[512];
+                std::snprintf(line, sizeof(line), fmt != NULL ? fmt : "\xe2\x99\xaa%s", title);
+                QueueLocked(KIND_SONG, lang, 16, cyan, black, line);
+            }
+        }
+    }
+    for (const char *id : {"th06 Bomb Reimu A", "th06 Bomb Reimu B", "th06 Bomb Marisa A", "th06 Bomb Marisa B"})
+    {
+        QueueLocked(KIND_BOMB, lang, 15, 0xf0f0ff, 0x0, pack->String(id));
+    }
+    for (int n = 0; n < 64; n++)
+    {
+        QueueLocked(KIND_SPELL, lang, 15, 0xfff0f0, black, pack->Spell(n));
+    }
+}
+
+// The drawing made ahead for exactly this draw, copied into [rowData] (a kTexW-wide row of 16 px): its width, or -1
+i32 TakeAhead(Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor shadowColor, const char *text,
+              u8 *rowData)
+{
+    if (s_NoAhead)
+    {
+        return -1;
+    }
+    std::unique_lock<std::mutex> lock(s_AheadMutex);
+    auto it = s_AheadCache.find(AheadKey(kind, lang, fontHeight, textColor, shadowColor, text));
+    if (it == s_AheadCache.end())
+    {
+        return -1;
+    }
+    std::shared_ptr<Job> j = it->second;
+    while (j->state == 1)
+    {
+        s_AheadDone.wait(lock);
+    }
+    if (j->state != 2)
+    {
+        return -1;
+    }
+    const i32 w = kGeom[kind].w;
+    std::memset(rowData, 0, (size_t)16 * kTexW * 4);
+    for (i32 y = 0; y < 16; y++)
+    {
+        std::memcpy(rowData + (size_t)y * kTexW * 4, &j->pixels[(size_t)y * w * 4], (size_t)w * 4);
+    }
+    return j->dstW;
+}
 } // namespace
+
+void Ahead(Kind kind, Id lang, ZunColor textColor, ZunColor shadowColor, i32 fontHeight, const char *text)
+{
+    if (lang == JA || s_NoAhead || Pack(lang) == NULL || !TTF_WasInit())
+    {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(s_AheadMutex);
+    QueueLocked(kind, lang, fontHeight, textColor, shadowColor, text);
+}
+
+void ForgetAhead(Kind kind)
+{
+    std::lock_guard<std::mutex> lock(s_AheadMutex);
+    DropLocked(kind, COUNT);
+}
 
 void Init()
 {
@@ -431,15 +686,41 @@ Id Current()
     if (!opened && s_Wanted.load() != JA && s_Ready[s_Wanted.load()].load(std::memory_order_acquire) && TTF_WasInit())
     {
         opened = true;
-        OpenFonts();
+        OpenFonts(s_Main);
     }
     const int w = s_Wanted.load();
-    return w != JA && s_Ready[w].load(std::memory_order_acquire) ? (Id)w : JA;
+    const Id cur = w != JA && s_Ready[w].load(std::memory_order_acquire) ? (Id)w : JA;
+    // a language that became the language: its stage titles, songs, bombs and spells drawn ahead
+    if (cur != s_AheadLang && TTF_WasInit())
+    {
+        s_AheadLang = cur;
+        QueueBase(cur);
+    }
+    return cur;
 }
 
 const LangPack *Pack(Id lang)
 {
     return lang != JA && lang < COUNT && s_Ready[lang].load(std::memory_order_acquire) ? &s_Packs[lang] : NULL;
+}
+
+const char *ImageFor(const char *path, Id lang)
+{
+    const LangPack *pk = Pack(lang);
+    const char *base = Basename(path);
+    if (pk == NULL || !pk->HasImage(base))
+    {
+        return NULL;
+    }
+    static char buf[128];
+    std::snprintf(buf, sizeof(buf), "lang/%s/%s", kCodes[lang], base);
+    return buf;
+}
+
+bool ImageRect(const char *anmPath, int index, Id lang, f32 out[4])
+{
+    const LangPack *pk = Pack(lang);
+    return pk != NULL && pk->ImageRect(Basename(anmPath), index, out);
 }
 
 const char *Name(Id lang)
@@ -451,7 +732,13 @@ void RestoreSprite(AnmVm *vm)
 {
     if (IsOurs(vm->sprite))
     {
-        vm->sprite = s_Orig[vm->sprite - s_Sprites];
+        const i32 row = vm->sprite - s_Sprites;
+        if (s_Unanchored[row])
+        {
+            vm->flags.anchor |= AnmVmAnchor_Left;
+        }
+        vm->matrix.m[0][0] = s_OrigScaleX[row];
+        vm->sprite = s_Orig[row];
     }
 }
 
@@ -499,8 +786,13 @@ bool DrawText(AnmVm *vm, Kind kind, Id lang, ZunColor textColor, ZunColor shadow
     const i32 row = base + ((i32)orig->startPixelInclusive.y / 16) % 16;
     u8 *rowData = s_TexData + (size_t)row * 16 * kTexW * 4;
     // the game's DrawTextToSprite passes the VM's font width as the text's height
-    const i32 dstW = RenderRow(kind, lang, vm->fontWidth > 0 ? vm->fontWidth : 15, textColor, shadowColor, text, rowData,
-                               NULL);
+    const i32 fontHeight = vm->fontWidth > 0 ? vm->fontWidth : 15;
+    i32 dstW = TakeAhead(kind, lang, fontHeight, textColor, shadowColor, text, rowData);
+    const bool ahead = dstW >= 0;
+    if (!ahead)
+    {
+        dstW = RenderRow(s_Main, kind, lang, fontHeight, textColor, shadowColor, text, rowData, NULL, s_Tabs);
+    }
     if (dstW < 0)
     {
         return false;
@@ -527,31 +819,45 @@ bool DrawText(AnmVm *vm, Kind kind, Id lang, ZunColor textColor, ZunColor shadow
     {
         vm->pos.x = g.posX;
     }
+    // Draw2 sizes a sprite by the VM's matrix, set for the game's own sprite: as wide as ours now
+    s_OrigScaleX[row] = vm->matrix.m[0][0];
+    vm->matrix.m[0][0] *= (f32)g.w / std::max(orig->widthPx, 1.0f);
+    s_Unanchored[row] = g.byCentre && (vm->flags.anchor & AnmVmAnchor_Left) != 0;
+    if (s_Unanchored[row])
+    {
+        vm->flags.anchor &= ~AnmVmAnchor_Left;
+    }
     vm->flags.isVisible = true;
     s_LastWidth = (f32)dstW;
     if (timeHook)
     {
-        std::fprintf(stderr, "th06 lang: draw kind %d %.2f ms\n", kind,
-                     (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency());
+        std::fprintf(stderr, "th06 lang: draw kind %d %.2f ms%s\n", kind,
+                     (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency(),
+                     ahead ? " (drawn ahead)" : "");
+        if (!ahead)
+        {
+            std::fprintf(stderr, "th06 lang: not drawn ahead: kind %d font %d colours %x/%x \"%s\"\n", kind, fontHeight,
+                         (unsigned)textColor, (unsigned)shadowColor, text);
+        }
     }
     return true;
 }
 
 std::vector<std::string> WrapComment(Id lang, const std::vector<std::string> &lines, size_t maxLines)
 {
-    OpenFonts();
+    OpenFonts(s_Main);
     const bool latin = lang == EN || lang == FR || lang == ES;
     TextLayout::FontSet fonts;
-    fonts.main = latin && s_Latin != NULL ? s_Latin : s_Cjk;
-    fonts.fallback = fonts.main == s_Cjk ? NULL : s_Cjk;
+    fonts.main = latin && s_Main.latin != NULL ? s_Main.latin : s_Main.cjk;
+    fonts.fallback = fonts.main == s_Main.cjk ? NULL : s_Main.cjk;
     if (fonts.main == NULL)
     {
         return lines;
     }
-    SetSize(fonts.main, 30);
+    SetSize(s_Main, fonts.main, 30);
     if (fonts.fallback != NULL)
     {
-        SetSize(fonts.fallback, 30);
+        SetSize(s_Main, fonts.fallback, 30);
     }
     const i32 room2 = (kGeom[KIND_MUSIC_COMMENT].wb - kGeom[KIND_MUSIC_COMMENT].wa) * 2 - 4;
     std::vector<std::string> out;
@@ -761,11 +1067,11 @@ bool RunFitTest()
                 {
                     // the game's drawing: the CJK font at the game's size, a 256 px sprite; what passes its right
                     // edge is lost
-                    OpenFonts();
+                    OpenFonts(s_Main);
                     TextLayout::FontSet f;
-                    f.main = s_Cjk;
+                    f.main = s_Main.cjk;
                     f.fallback = NULL;
-                    SetSize(s_Cjk, fontHeight * 2);
+                    SetSize(s_Main, s_Main.cjk, fontHeight * 2);
                     const i32 w = (TextLayout::PlainWidth(text.c_str(), f, TTF_STYLE_NORMAL) + 3 + 1) / 2;
                     cut = w > 256;
                 }
@@ -773,8 +1079,8 @@ bool RunFitTest()
                 {
                     i32 natural2 = 0;
                     std::fill(row.begin(), row.end(), 0);
-                    const i32 dstW = RenderRow(kind, (Id)lang, fontHeight, 0xffffff, 0, text.c_str(), row.data(),
-                                               &natural2);
+                    const i32 dstW = RenderRow(s_Main, kind, (Id)lang, fontHeight, 0xffffff, 0, text.c_str(), row.data(),
+                                               &natural2, s_Tabs);
                     // the lit columns: inside the kind's room, and as wide as the drawing should be (a line cut in the
                     // 2x buffer would come out narrower)
                     i32 lo = kTexW, hi = -1;
@@ -791,7 +1097,7 @@ bool RunFitTest()
                     }
                     scale = natural2 > 0 ? std::min(1.0f, (f32)dstW * 2.0f / natural2) : 1.0f;
                     const bool blank = hi < 0;
-                    cut = dstW < 0 || natural2 > s_Buf->w || (!blank && (lo < g.wa || hi > g.wb));
+                    cut = dstW < 0 || natural2 > s_Main.buf->w || (!blank && (lo < g.wa || hi > g.wb));
                 }
                 if (scale < 0.999f)
                 {

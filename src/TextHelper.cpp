@@ -217,7 +217,14 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
         strcpy(convertedText, string);
     }
 
-    TTF_SetFontSize(g_Font, fontHeight * 2);
+    // mister: the size set only when it changes: SDL_ttf 2.22's TTF_SetFontSize empties the glyph cache, so setting it
+    //   at every draw rendered every glyph again (the same pixels either way)
+    static int fontPx = -1;
+    if (fontPx != fontHeight * 2)
+    {
+        TTF_SetFontSize(g_Font, fontHeight * 2);
+        fontPx = fontHeight * 2;
+    }
     // The text's baseline where MS Gothic's is (its ascent is 0.86 of its size): a font with a taller ascent (Noto Sans
     //   CJK's is 1.16) is drawn that much higher, else the copy below cuts off the bottom of its glyphs
     const int baselineShift = std::max(0, TTF_FontAscent(g_Font) - (int)(fontHeight * 2 * 0.86f + 0.5f));
@@ -276,6 +283,20 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
         SDL_FreeSurface(regularText);
     }
 
+    // mister: a texture this function already uploaded whole (same texture, same name) gets only the 16 rows drawn
+    //   now (glTexSubImage2D of the same bytes), not all of it again
+    static const TextureData *uploadedTex[4];
+    static u32 uploadedId[4];
+    bool whole = true;
+    for (int i = 0; i < 4; i++)
+    {
+        if (uploadedTex[i] == outTexture && uploadedId[i] == (u32)outTexture->handle && outTexture->textureData &&
+            outTexture->format == TEX_FMT_A8R8G8B8)
+        {
+            whole = false;
+        }
+    }
+
     // Once we get an API abstraction layer for surface operations, this needs to change
     //   We really shouldn't be clobbering the texture format
     if (!outTexture->textureData || outTexture->format != TEX_FMT_A8R8G8B8)
@@ -304,8 +325,21 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
 
     g_AnmManager->SetCurrentTexture(outTexture->handle);
 
-    g_GfxBackend->SetTextureImage(outTexture->width, outTexture->height, PIXEL_RGBA, PIXEL_UNSIGNED_BYTE,
-                                  outTexture->textureData);
+    const i32 rows = std::min<i32>(16, (i32)outTexture->height - yPos);
+    if (!whole && yPos >= 0 && rows > 0)
+    {
+        g_GfxBackend->SetTextureSubImageRGBA(0, yPos, outTexture->width, rows,
+                                             outTexture->textureData + (size_t)yPos * outTexture->width * 4);
+    }
+    else
+    {
+        g_GfxBackend->SetTextureImage(outTexture->width, outTexture->height, PIXEL_RGBA, PIXEL_UNSIGNED_BYTE,
+                                      outTexture->textureData);
+        static int next;
+        uploadedTex[next] = outTexture;
+        uploadedId[next] = (u32)outTexture->handle;
+        next = (next + 1) % 4;
+    }
 
     SDL_FreeSurface(textureSurface);
 

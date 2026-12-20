@@ -58,8 +58,20 @@ const char *Name(Id lang);
 // Draws [text] (UTF-8, layout markup) into [vm] as [kind] in [lang]'s font. Returns false and does nothing (but put
 // back the VM's own sprite) for Japanese: the caller then draws as the game always did.
 bool DrawText(AnmVm *vm, Kind kind, Id lang, ZunColor textColor, ZunColor shadowColor, const char *text);
+// Queues [text] to be drawn ahead as [kind] (a thread of its own; DrawText then only copies it in): a stage's dialogue
+// and intro lines when its msg file loads. Titles, songs, bombs and spells are queued by the module itself when a
+// language becomes the language. Test hook TH06_NOAHEAD=1: nothing is drawn ahead.
+void Ahead(Kind kind, Id lang, ZunColor textColor, ZunColor shadowColor, i32 fontHeight, const char *text);
+// Forgets the texts of [kind] drawn ahead (a new stage's msg file replaces the last one's lines).
+void ForgetAhead(Kind kind);
 // For the game's own text draws: a VM that showed a translation gets its own sprite back first.
 void RestoreSprite(AnmVm *vm);
+
+// Pictures: the language's replacement for the game's picture [path] ("lang/<code>/<name>", read from the card, not
+// the DATs), or null (Japanese, or no replacement): taken when a screen loads its pictures. ImageRect: sprite [index]
+// of the .anm [anmPath] as laid out for the replaced picture (x, y, w, h), false = the game's own.
+const char *ImageFor(const char *path, Id lang);
+bool ImageRect(const char *anmPath, int index, Id lang, f32 out[4]);
 // The last translated draw's text width in screen px (spell / bomb bar length).
 f32 LastWidth();
 

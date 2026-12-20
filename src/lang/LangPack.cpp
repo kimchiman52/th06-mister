@@ -159,9 +159,40 @@ bool LangPack::Load(const char *path)
             }
             break;
         }
+        case 'F':
+            images[rest] = true;
+            break;
+        case 'R': {
+            auto f6 = Fields(rest, 6);
+            if (f6.size() == 6)
+            {
+                rects[f6[0] + "\t" + f6[1]] = {(float)std::atof(f6[2].c_str()), (float)std::atof(f6[3].c_str()),
+                                               (float)std::atof(f6[4].c_str()), (float)std::atof(f6[5].c_str())};
+            }
+            break;
+        }
         default:
             break;
         }
+    }
+    return true;
+}
+
+bool LangPack::HasImage(const std::string &name) const
+{
+    return images.count(name) != 0;
+}
+
+bool LangPack::ImageRect(const std::string &anm, int index, float out[4]) const
+{
+    auto it = rects.find(anm + "\t" + std::to_string(index));
+    if (it == rects.end())
+    {
+        return false;
+    }
+    for (int i = 0; i < 4; i++)
+    {
+        out[i] = it->second[i];
     }
     return true;
 }

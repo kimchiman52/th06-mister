@@ -52,7 +52,8 @@ SDL_Surface *AnmManager::LoadToSurfaceWithFormat(const char *filename, SDL_Pixel
     SDL_Surface *imageTargetSurface;
     SDL_RWops *rwData;
 
-    data = FileSystem::OpenPath(filename, 0);
+    // mister: a language's picture (Lang::ImageFor: "lang/...") is a file on the card, not a DAT entry
+    data = FileSystem::OpenPath(filename, std::strncmp(filename, "lang/", 5) == 0);
 
     if (data == NULL)
     {
@@ -328,6 +329,10 @@ ZunResult AnmManager::LoadTexture(i32 textureIdx, const char *textureName, i32 t
 
     textureSurface = LoadToSurfaceWithFormat(textureName, g_TextureFormatSDLMapping[textureFormat],
                                              (u8 **)&this->textures[textureIdx].fileData);
+    if (textureSurface == NULL)
+    {
+        return ZUN_ERROR;
+    }
 
     // Hideous hack to account for ANM entries that report a different texture size than the actual size
     const AnmRawEntry *entry = this->anmFiles[textureIdx];
@@ -520,9 +525,23 @@ ZunResult AnmManager::LoadAnm(i32 anmIdx, const char *path, i32 spriteIdxOffset)
         anm->format = TEX_FMT_A8R8G8B8;
     }
 
+    // mister: the language's picture in place of the game's (Lang::ImageFor), its alpha its own (the game's separate
+    // alpha picture is not read then) and its sprites laid out as the translation's (Lang::ImageRect); one that cannot
+    // be read leaves the game's own. Japanese: none.
+    const Lang::Id imageLang = Lang::Current();
+    const char *langImage = *anmName == '@' ? NULL : Lang::ImageFor(anmName, imageLang);
+    if (langImage != NULL && this->LoadTexture(anm->textureIdx, langImage, anm->format, anm->colorKey) != ZUN_SUCCESS)
+    {
+        std::fprintf(stderr, "th06 lang: %s could not be read, the game's own picture kept\n", langImage);
+        langImage = NULL;
+    }
+
     if (*anmName == '@')
     {
         this->CreateEmptyTexture(anm->textureIdx, anm->width, anm->height, anm->format);
+    }
+    else if (langImage != NULL)
+    {
     }
     else if (this->LoadTexture(anm->textureIdx, anmName, anm->format, anm->colorKey) != ZUN_SUCCESS)
     {
@@ -530,7 +549,7 @@ ZunResult AnmManager::LoadAnm(i32 anmIdx, const char *path, i32 spriteIdxOffset)
         return ZUN_ERROR;
     }
 
-    if (anm->alphaNameOffset != 0)
+    if (anm->alphaNameOffset != 0 && langImage == NULL)
     {
         anmName = (char *)((u8 *)anm + anm->alphaNameOffset);
         if (this->LoadTextureAlphaChannel(anm->textureIdx, anmName, anm->format, anm->colorKey) != ZUN_SUCCESS)
@@ -559,6 +578,14 @@ ZunResult AnmManager::LoadAnm(i32 anmIdx, const char *path, i32 spriteIdxOffset)
         loadedSprite.endPixelInclusive.y = rawSprite->offset.y + rawSprite->size.y;
         loadedSprite.textureWidth = (float)anm->width;
         loadedSprite.textureHeight = (float)anm->height;
+        f32 rect[4];
+        if (langImage != NULL && Lang::ImageRect(path, index, imageLang, rect))
+        {
+            loadedSprite.startPixelInclusive.x = rect[0];
+            loadedSprite.startPixelInclusive.y = rect[1];
+            loadedSprite.endPixelInclusive.x = rect[0] + rect[2];
+            loadedSprite.endPixelInclusive.y = rect[1] + rect[3];
+        }
         this->LoadSprite(rawSprite->id + spriteIdxOffset, &loadedSprite);
     }
 
@@ -1850,9 +1877,8 @@ void AnmManager::DrawStringFormat(AnmVm *vm, ZunColor textColor, ZunColor shadow
     va_start(args, fmt);
     vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
-    this->DrawTextToSprite(vm->sprite->sourceFileIndex, vm->sprite->startPixelInclusive.x,
-                           vm->sprite->startPixelInclusive.y, vm->sprite->textureWidth, vm->sprite->textureHeight,
-                           fontWidth, vm->fontHeight, textColor, shadowColor, " ");
+    // mister: the game first drew " " here, into the same 16 rows the draw below overwrites whole: left out (the
+    //   same pixels, one draw and one upload less)
     secondPartStartX =
         vm->sprite->startPixelInclusive.x + vm->sprite->textureWidth - ((f32)strlen(buf) * (f32)(fontWidth + 1) / 2.0f);
     this->DrawTextToSprite(vm->sprite->sourceFileIndex, secondPartStartX, vm->sprite->startPixelInclusive.y,
@@ -1874,9 +1900,8 @@ void AnmManager::DrawStringFormat2(AnmVm *vm, ZunColor textColor, ZunColor shado
     va_start(args, fmt);
     vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
-    this->DrawTextToSprite(vm->sprite->sourceFileIndex, vm->sprite->startPixelInclusive.x,
-                           vm->sprite->startPixelInclusive.y, vm->sprite->textureWidth, vm->sprite->textureHeight,
-                           fontWidth, vm->fontHeight, textColor, shadowColor, " ");
+    // mister: the game first drew " " here, into the same 16 rows the draw below overwrites whole: left out (the
+    //   same pixels, one draw and one upload less)
     secondPartStartX = vm->sprite->startPixelInclusive.x + vm->sprite->textureWidth / 2.0f -
                        ((f32)strlen(buf) * (f32)(fontWidth + 1) / 4.0f);
     this->DrawTextToSprite(vm->sprite->sourceFileIndex, secondPartStartX, vm->sprite->startPixelInclusive.y,
@@ -1893,7 +1918,13 @@ ZunResult AnmManager::LoadSurface(i32 surfaceIdx, const char *path)
         this->ReleaseSurface(surfaceIdx);
     }
 
-    this->surfaces[surfaceIdx] = LoadToSurfaceWithFormat(path, SDL_PIXELFORMAT_RGB24, NULL);
+    // mister: the language's picture in place of the game's (Lang::ImageFor), if it can be read
+    const char *langImage = Lang::ImageFor(path, Lang::Current());
+    this->surfaces[surfaceIdx] = langImage != NULL ? LoadToSurfaceWithFormat(langImage, SDL_PIXELFORMAT_RGB24, NULL) : NULL;
+    if (this->surfaces[surfaceIdx] == NULL)
+    {
+        this->surfaces[surfaceIdx] = LoadToSurfaceWithFormat(path, SDL_PIXELFORMAT_RGB24, NULL);
+    }
 
     if (this->surfaces[surfaceIdx] == NULL)
     {
