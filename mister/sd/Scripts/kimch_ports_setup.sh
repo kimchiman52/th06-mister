@@ -26,9 +26,21 @@
 # changed only when a section is missing or names another main program, and then copied once first
 # (<ini>.kimch_ports_setup-<date>.bak). A port with something missing is named with what to do; the others are set up.
 # Nothing is put in Pinedra's folder and nothing runs at boot.
-VERSION=20261213b
+# A port's own package for Pinedra Collection (Scripts/<port>_setup.sh, which installs its files and then runs this)
+# sets two names:
+#   PORTS_SETUP_ONLY=<folder>  only games/<folder> is set up (and moved from its OLD_DIRS); a step that fails is also
+#                              written as a line "ERROR: ..." and the exit status is 1; the port's own check of the
+#                              player's game files (port_check) only says what is missing, it does not stop the setup
+#   PORTS_SETUP_MAIN_INI=1     the sections go into MiSTer.ini too when MiSTer uses another ini now (Pinedra
+#                              Collection reads MiSTer.ini for them), with its header written exactly [SET]
+VERSION=20261219a
 export LC_ALL=C     # bytes: a BOM, Japanese file names
 FAT=${PORTS_SETUP_FAT:-/media/fat}     # (another root only for a test on a PC)
+ONLY=${PORTS_SETUP_ONLY:-}
+MAIN_INI=${PORTS_SETUP_MAIN_INI:-}
+failed=
+# a failed step's line for a package's setup (PORTS_SETUP_ONLY): Pinedra Collection shows "ERROR: " lines to the player
+err() { [ -n "$ONLY" ] && printf 'ERROR: %s\n' "${1%%$'\n'*}"; return 0; }
 COLL="pinedra/config/Pinedra Collection"     # Pinedra Collection's core: the GPU clock its Settings choose
 WORK=/tmp/ports_setup.$$
 mkdir -p "$WORK" || { echo "kimch_ports_setup: /tmp is not writable"; exit 1; }
@@ -216,7 +228,7 @@ one_port() {
     old_routes() { :; }
     files_note() { :; }
     NAME=$(basename "$HERE")
-    notup() { echo "$NAME is NOT set up: $*" >> "$WORK/result"; say "  NOT set up: $*"; exit 1; }
+    notup() { echo "$NAME is NOT set up: $*" >> "$WORK/result"; say "  NOT set up: $*"; err "$NAME is not set up: $*"; exit 1; }
     . "$HERE/ports_setup.txt" || notup "$HERE/ports_setup.txt could not be read"
     NAME=${NAME:-$(basename "$HERE")}
     say "$NAME ($HERE)"
@@ -231,7 +243,10 @@ one_port() {
     done
     [ -f "$p" ] || notup "$p is missing: copy it from the zip again."
     chmod +x "$p" $(for f in ${NEEDS:-}; do echo "$HERE/$f"; done) 2> /dev/null
-    port_check || notup "see above"
+    if ! port_check; then
+        [ -n "$ONLY" ] || notup "see above"
+        say "  (the game starts once its files are in place, as above)"
+    fi
     case ${KIND:-pinedra} in
     pinedra)
         [ -f "$FAT/$COLL.rbf" ] || notup "Pinedra Collection is not installed (its core $FAT/$COLL.rbf is missing).
@@ -283,20 +298,28 @@ grep -qs "sets up every one of s[b].s MiSTer ports" "$FAT/Scripts/ports_setup.sh
     say "Scripts/ports_setup.sh (this script's first name) taken out"
 say
 # releases before under another name: moved into their port's folder first (so the old folder is not set up)
-for d in "$FAT"/games/*/; do
-    d=${d%/}
+# the ports' folders: every games/*/, or games/$ONLY alone
+port_dirs() {
+    case $ONLY in
+    '') for d in "$FAT"/games/*/; do echo "${d%/}"; done ;;
+    */* | . | ..) ;;
+    *) echo "$FAT/games/$ONLY" ;;
+    esac
+}
+port_dirs > "$WORK/dirs"
+while IFS= read -r d; do
     [ -f "$d/ports_setup.txt" ] && grep -q '^OLD_DIRS=' "$d/ports_setup.txt" && ( migrate_port "$d" )
-done
+done < "$WORK/dirs"
 n=0
-for d in "$FAT"/games/*/; do
-    d=${d%/}
+while IFS= read -r d; do
     [ -f "$d/ports_setup.txt" ] || continue
     n=$((n + 1))
-    ( one_port "$d" )
+    ( one_port "$d" ) || failed=1
     say
-done
+done < "$WORK/dirs"
 if [ $n -eq 0 ]; then
     say "No port found: unzip a port's zip onto the SD card's top first (its games/<port> folder with ports_setup.txt)."
+    err "no games/${ONLY:-<port>}/ports_setup.txt on $FAT"
     exit 1
 fi
 
@@ -309,15 +332,15 @@ AWKLIB='function sec(t,  i) { sub(/\r$/, "", t); if (NR == 1) sub(/^\357\273\277
     function hdr(t) { sub(/\r$/, "", t); if (NR == 1) sub(/^\357\273\277/, "", t); return t ~ /^\[/ }
     function ismain(t) { sub(/\r$/, "", t); return tolower(t) ~ /^[ \t]*main[ \t]*=/ }
     function val(t) { sub(/\r$/, "", t); sub(/^[^=]*=/, "", t); sub(/;.*/, "", t); gsub(/^[ \t]+|[ \t]+$/, "", t); return t }'
-if [ -s "$WORK/ini" ] || [ -s "$WORK/inirename" ]; then
-    INI=$(active_ini)
+# ini_apply INI [exact]: the sections into FAT/INI; exact: a section's header line made exactly [SET] (Pinedra
+# Collection compares the whole line, MiSTer only the name without case)
+ini_apply() {
+    INI=$1
     P=$FAT/$INI
-    if [ -z "$INI" ]; then
-        say "The ini MiSTer uses now was not found (MiSTer's ini choice $(devmem 0x1FFFFF04 32 2> /dev/null)): no section added."
-        echo "No port's MiSTer ini section was added." >> "$WORK/result"
-    elif [ -f "$P" ] && ! cp "$P" "$WORK/ini.cur"; then
+    if [ -f "$P" ] && ! cp "$P" "$WORK/ini.cur"; then
         say "$INI could not be read: no section added."
         echo "No port's MiSTer ini section was added ($INI could not be read)." >> "$WORK/result"
+        err "$INI could not be read"; failed=1
     else
         [ -f "$P" ] || : > "$WORK/ini.cur"
         crlf=; grep -q $'\r$' "$WORK/ini.cur" && crlf=$'\r'
@@ -347,6 +370,12 @@ if [ -s "$WORK/ini" ] || [ -s "$WORK/inirename" ]; then
                 hdr($0) { in_s = (sec($0) == tolower(s)); if (in_s) { found = 1 } }
                 in_s && ismain($0) { last = val($0); n++ }
                 END { if (found) print (n ? last : "-") }' "$WORK/ini.cur")
+            if [ -n "${2:-}" ] && [ -n "$have" ]; then
+                awk -v s="$set" -v cr="$crlf" "$AWKLIB"'
+                    hdr($0) && sec($0) == tolower(s) && !done { t = $0; sub(/\r$/, "", t); sub(/[ \t]+$/, "", t)
+                        done = 1; if (t != "[" s "]") { print "[" s "]" cr; next } }
+                    { print }' "$WORK/ini.cur" > "$WORK/ini.next" && mv "$WORK/ini.next" "$WORK/ini.cur"
+            fi
             if [ "$have" = "$want" ]; then
                 say "$INI has [$set] already."
                 continue
@@ -373,16 +402,34 @@ if [ -s "$WORK/ini" ] || [ -s "$WORK/inirename" ]; then
                 cp "$P" "$b" && cmp -s "$P" "$b" && say "$INI kept as $(basename "$b") (its state before)." || ok=
             fi
             if [ -n "$ok" ] && cp "$WORK/ini.cur" "$P.new" && mv "$P.new" "$P"; then
-                say "$INI is the ini MiSTer uses now: its sections are set."
+                if [ "$INI" = "${ACTIVE:-}" ]; then say "$INI is the ini MiSTer uses now: its sections are set."
+                else say "$INI: its sections are set too (Pinedra Collection reads them there)."; fi
             else
                 say "$INI could NOT be written: no section added."
                 echo "No port's MiSTer ini section was added ($INI could not be written)." >> "$WORK/result"
+                err "$INI could not be written"; failed=1
             fi
         fi
     fi
+}
+if [ -s "$WORK/ini" ] || [ -s "$WORK/inirename" ]; then
+    INI=$(active_ini)
+    ACTIVE=$INI
+    if [ -z "$INI" ]; then
+        say "The ini MiSTer uses now was not found (MiSTer's ini choice $(devmem 0x1FFFFF04 32 2> /dev/null)): no section added."
+        [ -n "$MAIN_INI" ] || echo "No port's MiSTer ini section was added." >> "$WORK/result"
+    elif [ -n "$MAIN_INI" ] && [ "$INI" = MiSTer.ini ]; then
+        ini_apply MiSTer.ini exact
+    else
+        ini_apply "$INI"
+    fi
+    # Pinedra Collection's own check reads MiSTer.ini: there too when MiSTer uses another ini (each file once)
+    [ -n "$MAIN_INI" ] && [ "$ACTIVE" != MiSTer.ini ] && ini_apply MiSTer.ini exact
 fi
 sync
 say
 say "== kimch_ports_setup done"
 cat "$WORK/result" 2> /dev/null
 say "(Using another MiSTer ini later? Pick that ini in MiSTer's menu first, then run Scripts > kimch_ports_setup again.)"
+[ -n "$ONLY" ] && [ -n "$failed" ] && exit 1
+exit 0
