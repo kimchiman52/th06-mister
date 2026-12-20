@@ -554,6 +554,35 @@ ZunResult Gui::LoadMsg(const char *path) const
         this->impl->msg.instrs[idx] =
             (MsgRawInstr *)(((u8 *)+this->impl->msg.msgFile) + this->impl->msg.msgFile->instrsOffsets[idx]);
     }
+    // mister: a translation's dialogue and intro lines drawn ahead on a thread of their own (in the colours and size
+    // Gui::MsgRead draws them with: textColorsA/B as set at each msg start, font 15), so a line shown costs a copy
+    Lang::ForgetAhead(Lang::KIND_DIALOGUE);
+    Lang::ForgetAhead(Lang::KIND_INTRO);
+    if (s_MsgLang != Lang::JA)
+    {
+        const ZunColor colorsA[4] = {COLOR_RGB(COLOR_GUI_1), COLOR_RGB(COLOR_GUI_2), 0, 0};
+        const u8 *end = (const u8 *)this->impl->msg.msgFile + g_LastFileSize;
+        for (idx = 0; idx < this->impl->msg.msgFile->numInstrs; idx++)
+        {
+            for (const MsgRawInstr *in = this->impl->msg.instrs[idx];
+                 (const u8 *)in + 4 <= end && in->opcode != MSG_OPCODE_MSGDELETE;
+                 in = (const MsgRawInstr *)((const u8 *)&in->args + in->argSize))
+            {
+                if (in->opcode == MSG_OPCODE_TEXTDIALOGUE || in->opcode == MSG_OPCODE_TEXTINTRO)
+                {
+                    const i32 c = in->args.text.textColor;
+                    const ZunColor a = c >= 0 && c < 4 ? colorsA[c] : 0;
+                    const Lang::Kind kind =
+                        in->opcode == MSG_OPCODE_TEXTDIALOGUE ? Lang::KIND_DIALOGUE : Lang::KIND_INTRO;
+                    if (in->opcode == MSG_OPCODE_TEXTDIALOGUE && in->args.text.textLine == 0)
+                    {
+                        Lang::Ahead(kind, s_MsgLang, a, 0, 15, ""); // the blank second line drawn with it
+                    }
+                    Lang::Ahead(kind, s_MsgLang, a, 0, 15, in->args.text.text);
+                }
+            }
+        }
+    }
     return ZUN_SUCCESS;
 }
 
