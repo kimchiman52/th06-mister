@@ -196,7 +196,7 @@ index c23a742..8aed365 100644
  int map_confirm_event(int dev, const struct input_event *ev, bool menu_event);
  void map_advanced_key(struct input_event *ev, int dev, int map_skip);
 diff --git a/menu.cpp b/menu.cpp
-index a97e9e7..74f10b7 100644
+index a97e9e7..bf3eeb2 100644
 --- a/menu.cpp
 +++ b/menu.cpp
 @@ -194,6 +194,10 @@ enum MENU
@@ -356,7 +356,18 @@ index a97e9e7..74f10b7 100644
  
  			for (; entry < OsdGetSize() - 1; entry++) MenuWrite(entry, "", 0, 0);
  
-@@ -2599,6 +2708,14 @@ void HandleUI(void)
+@@ -2593,12 +2702,25 @@ void HandleUI(void)
+ 		{
+ 			menustate = MENU_NONE1;
+ 			mgl->state = 3;
++			// upstream goes on here (mgl->done is set only at the next turn): the !mgl->done branch below takes
++			// menusub = submenu (-1), which equals manual_submenu (-1: the core has no manual), so it falls through to
++			// MENU_DOC_FILE_SELECTED -> video_chvt(2) -> VT_WAITACTIVE, which never returns on the Pinedra core: the OSD
++			// dead and MiSTer_cmd unread (a shortcut with a <file> line, as Pinedra Collection wrote; board 2026-12-20)
++			break;
+ 		}
+ 
+ 		if (menu)
  		{
  			menustate = MENU_NONE1;
  		}
@@ -371,7 +382,7 @@ index a97e9e7..74f10b7 100644
  		else if(back || (left && page) || (menusub == menusub_last && select))
  		{
  			if(!page) menustate = MENU_NONE1;
-@@ -2610,6 +2727,16 @@ void HandleUI(void)
+@@ -2610,6 +2732,16 @@ void HandleUI(void)
  				page = 0;
  			}
  		}
@@ -388,7 +399,7 @@ index a97e9e7..74f10b7 100644
  		else if (select || recent || minus || plus || !mgl->done)
  		{
  			if (!mgl->done)
-@@ -2633,6 +2760,13 @@ void HandleUI(void)
+@@ -2633,6 +2765,13 @@ void HandleUI(void)
  			}
  			else
  			{
@@ -402,7 +413,7 @@ index a97e9e7..74f10b7 100644
  				static char ext[256];
  				int h = 0, d = 0, inpage = !page;
  				uint32_t entry = 0;
-@@ -2805,7 +2939,7 @@ void HandleUI(void)
+@@ -2805,7 +2944,7 @@ void HandleUI(void)
  						{
  							page = p[1] - '0';
  							if (page < 1 || page > 9) page = 0;
@@ -411,7 +422,7 @@ index a97e9e7..74f10b7 100644
  							substrcpy(title, p, 1);
  							menustate = MENU_GENERIC_MAIN1;
  							menusub = 0;
-@@ -2917,6 +3051,8 @@ void HandleUI(void)
+@@ -2917,6 +3056,8 @@ void HandleUI(void)
  						menusub = 0;
  					}
  				}
@@ -420,7 +431,7 @@ index a97e9e7..74f10b7 100644
  			}
  		}
  		else if (right && !page)
-@@ -3799,6 +3935,79 @@ void HandleUI(void)
+@@ -3799,6 +3940,79 @@ void HandleUI(void)
  		break;
  
  
