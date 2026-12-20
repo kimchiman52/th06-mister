@@ -6,12 +6,16 @@
 #include "FileSystem.hpp"
 #include "GameErrorContext.hpp"
 #include "GameManager.hpp"
+#include "Lang.hpp"
 #include "Player.hpp"
 #include "ScreenEffect.hpp"
 #include "Supervisor.hpp"
 #include "i18n.hpp"
 #include "utils.hpp"
 #include <cstdlib>
+
+// mister: the language the ending was started in (Ending::AddedCallback); its files are loaded in it
+static Lang::Id s_EndLang = Lang::JA;
 
 i32 Ending::ReadEndFileParameter()
 {
@@ -380,6 +384,31 @@ ZunResult Ending::ParseEndFile()
             this->timesFileParsed++;
             goto endParsing;
         default:
+            if (s_EndLang != Lang::JA)
+            {
+                // mister: a translated line is UTF-8 and may be longer than 32 bytes: it is taken whole and drawn in
+                //   one wide sprite (Lang.cpp); the line break after it is handled below as the game's own
+                char line[512];
+                i32 n = 0;
+                while (this->endFileDataPtr[0] != '\0' && this->endFileDataPtr[0] != '\n' &&
+                       this->endFileDataPtr[0] != '\r')
+                {
+                    if (n < (i32)sizeof(line) - 1)
+                    {
+                        line[n++] = this->endFileDataPtr[0];
+                    }
+                    this->endFileDataPtr++;
+                }
+                line[n] = '\0';
+                AnmVm *vm = &this->sprites[this->timesFileParsed * 2];
+                g_AnmManager->SetAndExecuteScriptIdx(vm, ANM_SCRIPT_TEXT_ENDING_TEXT + this->timesFileParsed * 2);
+                if (!Lang::DrawText(vm, Lang::KIND_ENDING, s_EndLang, this->textColor, COLOR_END_TEXT_SHADOW, line))
+                {
+                    g_AnmManager->DrawVmTextFmt(vm, this->textColor, COLOR_END_TEXT_SHADOW, "%s", line);
+                }
+                charactersReaded = 0;
+                continue;
+            }
             // Read 2 characters at a time
             textBuffer[charactersReaded] = this->endFileDataPtr[0];
             textBuffer[charactersReaded + 1] = this->endFileDataPtr[1];
@@ -427,7 +456,8 @@ ZunResult Ending::LoadEnding(const char *endFilePath)
     char *endFileDat;
 
     endFileDat = this->endFileData;
-    this->endFileData = (char *)FileSystem::OpenPath(endFilePath, false);
+    // mister: in the ending's language (thcrap's .end rules: Lang.cpp / lang/MsgPatch.cpp)
+    this->endFileData = (char *)Lang::PatchEnd(endFilePath, FileSystem::OpenPath(endFilePath, false), s_EndLang);
     if (this->endFileData == NULL)
     {
         g_GameErrorContext.Log(TH_ERR_ENDING_END_FILE_CORRUPTED);
@@ -519,6 +549,7 @@ ZunResult Ending::AddedCallback(Ending *ending)
     i32 unused;
 
     unused = g_GameManager.character * 2 + g_GameManager.shotType;
+    s_EndLang = Lang::Current(); // mister
 
     g_GameManager.isGameCompleted = true;
     g_Supervisor.isInEnding = true;

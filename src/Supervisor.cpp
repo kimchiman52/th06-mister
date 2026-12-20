@@ -1,3 +1,4 @@
+#include "Lang.hpp"
 #include "Supervisor.hpp"
 #include "AnmManager.hpp"
 #include "AsciiManager.hpp"
@@ -51,6 +52,7 @@ ChainCallbackResult Supervisor::OnUpdate(Supervisor *s)
     //    {
     //        g_SoundPlayer.backgroundMusic->UpdateFadeOut();
     //    }
+    Lang::Poll(); // mister: the Language setting, taken up while the game runs
     g_LastFrameInput = g_CurFrameInput;
     g_CurFrameInput = Controller::GetInput();
     // Test hooks. Frames are this function's calls from the start.

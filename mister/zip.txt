@@ -13,6 +13,12 @@
 644|games/th06/lib/libSDL2-2.0.so.0|@libSDL2-2.0.so.0
 644|games/th06/lib/libSDL2_image-2.0.so.0|@libSDL2_image-2.0.so.0
 644|games/th06/NotoSansMonoCJKjp-Regular.otf|@NotoSansMonoCJKjp-Regular.otf
+644|games/th06/NotoSans-SemiCondensed.ttf|@NotoSans-SemiCondensed.ttf
+644|games/th06/lang/en.txt|@lang/en.txt
+644|games/th06/lang/ko.txt|@lang/ko.txt
+644|games/th06/lang/zh-hans.txt|@lang/zh-hans.txt
+644|games/th06/lang/fr.txt|@lang/fr.txt
+644|games/th06/lang/es.txt|@lang/es.txt
 755|games/th06/launcher.sh|mister/launcher.sh
 755|games/th06/th06-mister.sh|mister/th06-mister.sh
 644|games/th06/ports_setup.txt|mister/ports_setup.txt

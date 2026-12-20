@@ -148,7 +148,8 @@ struct Gui
     void MsgRead(i32 msgIdx) const;
     bool MsgWait() const;
 
-    void ShowSpellcard(i32 spellcardSprite, const char *spellcardName);
+    // mister: spellcardId (-1: unknown) picks the translated name when a translation is shown
+    void ShowSpellcard(i32 spellcardSprite, const char *spellcardName, i32 spellcardId = -1);
     void ShowSpellcardBonus(u32 spellcardScore) const;
     void ShowBombNamePortrait(u32 sprite, const char *bombName);
     void ShowBonusScore(u32 bonusScore) const;

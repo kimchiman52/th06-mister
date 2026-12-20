@@ -1,3 +1,4 @@
+#include "Lang.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_mouse.h>
 #include <csignal>
@@ -61,6 +62,12 @@ int main(int argc, char *argv[])
     {
         g_GameErrorContext.Flush();
         return -1;
+    }
+    // mister: the Language setting; the translations load on a thread of their own
+    Lang::Init();
+    if (Lang::RunFitTest())
+    {
+        return 0;
     }
 
     //    if (GameWindow::InitD3dInterface())

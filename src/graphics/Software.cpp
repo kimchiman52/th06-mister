@@ -352,6 +352,16 @@ void Software::SetTextureSubImage(i32 xoffset, i32 yoffset, i32 width, i32 heigh
     }
 }
 
+void Software::SetTextureSubImageRGBA(i32 xoffset, i32 yoffset, i32 width, i32 height, const void *data)
+{
+    if (boundTexture)
+    {
+        SDL_ConvertPixels(width, height, SDL_PIXELFORMAT_RGBA32, data, width * 4, SDL_PIXELFORMAT_ARGB8888,
+                          boundTexture->texels.data() + (yoffset * boundTexture->width) + xoffset,
+                          boundTexture->width * sizeof(u32));
+    }
+}
+
 void Software::ReadPixels(i32 x, i32 y, i32 width, i32 height, const void *pixels)
 {
     u8 *dst = (u8 *)pixels;

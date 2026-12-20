@@ -149,6 +149,8 @@ struct GfxInterface
 
     // should read as unsigned byte RGB
     virtual void SetTextureSubImage(i32 xoffset, i32 yoffset, i32 width, i32 height, const void *data) = 0;
+    // mister: the same for unsigned byte RGBA (translated text rows, Lang.cpp)
+    virtual void SetTextureSubImageRGBA(i32 xoffset, i32 yoffset, i32 width, i32 height, const void *data) = 0;
 
     virtual void ReadPixels(i32 x, i32 y, i32 width, i32 height, const void *pixels) = 0;
 

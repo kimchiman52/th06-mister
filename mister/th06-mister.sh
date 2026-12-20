@@ -35,6 +35,8 @@ export SDL_VIDEO_GL_DRIVER="$PWD/lib/libGL.so.1"
 #   hitbox = on     TH06_HITBOX=1: while focus is held, the player's hitbox shown as a white dot (as TH07 does; drawing
 #                   only: the game and its replays run the same); the running game also reads this key again when the
 #                   file changes, so the OSD's Hitbox line takes effect at once
+#   language = english  read by the game itself (src/Lang.cpp), at its start and again when the file changes: the game's
+#                   text from lang/<code>.txt (japanese, the default, is the game as it is)
 cfg() { sed -n "s/^[[:blank:]]*$1[[:blank:]]*=[[:blank:]]*\([^[:space:]]*\).*/\1/p" th06-mister.cfg 2>/dev/null | tail -n 1; }
 [ "$(cfg vsync)" = on ] && export TH06_SWAP=1
 [ "$(cfg lines)" = 240p ] && export PND_240P=1

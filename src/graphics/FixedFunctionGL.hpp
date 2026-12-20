@@ -55,6 +55,7 @@ struct FixedFunctionGL : GfxInterface
     virtual void DeleteTexture(GfxTextureHandle handle);
     virtual void SetTextureImage(u32 width, u32 height, PixelFormat fmt, PixelDataType type, const void *data);
     virtual void SetTextureSubImage(i32 xoffset, i32 yoffset, i32 width, i32 height, const void *data);
+    virtual void SetTextureSubImageRGBA(i32 xoffset, i32 yoffset, i32 width, i32 height, const void *data);
 
     virtual void ReadPixels(i32 x, i32 y, i32 width, i32 height, const void *pixels);
 

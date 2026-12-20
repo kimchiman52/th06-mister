@@ -17,6 +17,11 @@
 #   @libSDL2-2.0.so.0   v0.5.81: Pinedra Collection's runtime, which these ports use unmodified), built by its
 #   @libSDL2_image-2.0.so.0  ports/runtime/build.sh (podman or docker) into build/mister-libs/PND_COMMIT/, once, from
 #                       the checkout PINEDRA_DRIVER (else ~/Developer/pinedra-driver); checked against the md5s below
+#   @NotoSans-SemiCondensed.ttf  Noto Sans SemiCondensed (the translations' Latin text: narrower than the CJK font's),
+#                       the file LATINFONT names (else Arch's noto-fonts-extra copy), checked against its md5 below
+#   @lang/<code>.txt    the language packs (English, Korean, Chinese, French, Spanish): mister/lang/thpatch2pack.py run
+#                       on thpatch's patch folders as served (THPATCH: the folder holding lang_en/, base_tsa/, ...;
+#                       else scratch/lane-thLang/dl/repo/patches in this tree)
 #   @NotoSansMonoCJKjp-Regular.otf  Noto Sans Mono CJK JP, the one face of Noto Sans CJK 2.004's collection
 #                       (github.com/notofonts/noto-cjk) the game draws its text with, taken out of it by
 #                       mister/ttcface.py (face 5, tables unchanged): the collection is the file FONT names (else Arch's
@@ -37,6 +42,10 @@ PND_MD5_IMG=e5a4ea201ef4de10e581adae17084947
 FONT=${FONT:-/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc}
 FONT_MD5=2b4b13a20e2fbe92faa6b8285c12b368
 JPFONT_MD5=fcbf662c52c12b4676b2d7253a9ee410
+LATINFONT=${LATINFONT:-/usr/share/fonts/noto/NotoSans-SemiCondensed.ttf}
+LATINFONT_MD5=aeb9be05fef8a0e73f603bd205d16406
+THPATCH=${THPATCH:-$ROOT/scratch/lane-thLang/dl/repo/patches}
+LANGS="en ko zh-hans fr es"
 VERSION=$(cat "$HERE/VERSION")
 NAME=$G-mister-$VERSION
 ZIP=$OUT/$NAME.zip
@@ -100,6 +109,13 @@ md5ok "$FONT" $FONT_MD5 || die "$FONT is not Noto Sans CJK 2.004's NotoSansCJK-R
 JPFONT=$OUT/NotoSansMonoCJKjp-Regular.otf
 python3 -I "$HERE/ttcface.py" "$FONT" 5 "$JPFONT"
 md5ok "$JPFONT" $JPFONT_MD5 || die "$JPFONT (face 5 of $FONT) is not Noto Sans Mono CJK JP ($JPFONT_MD5)"
+md5ok "$LATINFONT" $LATINFONT_MD5 || die "$LATINFONT is not the Noto Sans SemiCondensed the port was tested with ($LATINFONT_MD5): set LATINFONT"
+[ -d "$THPATCH/lang_en" ] || die "no thpatch patch folders in $THPATCH: set THPATCH"
+mkdir -p "$OUT/lang"
+for l in $LANGS; do
+    python3 -I "$HERE/lang/thpatch2pack.py" "$THPATCH" $G $l "$OUT/lang/$l.txt" > "$OUT/lang/$l.log" 2>&1 || {
+        cat "$OUT/lang/$l.log"; die "the $l language pack was not made"; }
+done
 
 built() {
     case $1 in
@@ -107,6 +123,8 @@ built() {
     MiSTer_TH06) echo "$MAIN" ;;
     libGL.so.1 | libSDL2-2.0.so.0 | libSDL2_image-2.0.so.0) echo "$LIBS/$1" ;;
     NotoSansMonoCJKjp-Regular.otf) echo "$JPFONT" ;;
+    NotoSans-SemiCondensed.ttf) echo "$LATINFONT" ;;
+    lang/*.txt) [ -f "$OUT/$1" ] && echo "$OUT/$1" ;;
     *) return 1 ;;
     esac
 }

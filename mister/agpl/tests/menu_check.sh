@@ -2,7 +2,7 @@
 # mister/agpl/tests/menu_check.sh [MENU_CPP]: builds menu_render.cpp on the patched menu.cpp (default: the one
 # mister/agpl/build-main.sh leaves in build/mister-main/src) and compares the OSD lines it draws with the ones written
 # here by hand from sb's order (2026-12-13) and the Pinedra core's CONF_STR (pinedra-confstr.txt):
-#   th06 / th07: Button check, Orientation (th06: Hitbox below it), the core's lines, Restart; on the core's Video page Vsync right after
+#   th06 / th07: Button check, Orientation (th06: Hitbox and Language below it), the core's lines, Restart; on the core's Video page Vsync right after
 #     VSync follows, and the core's choices below it still reach the core's own options (its count of them);
 #   Animal Crossing (nookery): Volume, D-pad, Button check, then the core's lines; its Video page the core's own.
 # The keys on our settings lines as on the core's options (stock Main): A steps on, + on, - back, and left / right do
@@ -29,6 +29,7 @@ want th06 <<'X'
 | Button check              >|
 | Orientation:         normal|
 | Hitbox:                 off|
+| Language:          Japanese|
 | |
 | Video                     >|
 | |
@@ -39,10 +40,9 @@ want th06 <<'X'
 ||
 ||
 ||
-||
 | Restart|
 |            exit|
-core page: choices 5, first core choice 3 -> core's own 0
+core page: choices 6, first core choice 4 -> core's own 0
 == Video page (Video)
 | |
 | Aspect ratio:      Original|
@@ -75,15 +75,15 @@ key +     on choice 1: act 0 RIGHT; drawn again
 key -     on choice 1: act 0 LEFT; drawn again
 key left  on choice 1: act none; previous page (Misc)
 key right on choice 1: act none; next page (System)
-key A     on choice 3: act none; the core's line
-key +     on choice 3: act none; the core's line
-key -     on choice 3: act none; the core's line
-key left  on choice 3: act none; previous page (Misc)
-key right on choice 3: act none; next page (System)
+key A     on choice 4: act none; the core's line
+key +     on choice 4: act none; the core's line
+key -     on choice 4: act none; the core's line
+key left  on choice 4: act none; previous page (Misc)
+key right on choice 4: act none; next page (System)
 key A     on choice 5: act 0 SELECT; drawn again
 key +     on choice 5: act 0 RIGHT; drawn again
 key -     on choice 5: act 0 LEFT; drawn again
-key left  on choice 5: act none; drawn again, page left to choice 3
+key left  on choice 5: act none; drawn again, page left to choice 4
 key right on choice 5: act none; no change
 X
 want nookery <<'X'

@@ -720,7 +720,8 @@ ZunResult EclManager::RunEcl(Enemy *enemy)
                 break;
             case ECL_OPCODE_SPELLCARDSTART:
                 g_Gui.ShowSpellcard(instruction->args.spellcardStart.spellcardSprite,
-                                    instruction->args.spellcardStart.spellcardName);
+                                    instruction->args.spellcardStart.spellcardName,
+                                    instruction->args.spellcardStart.spellcardId);
                 g_EnemyManager.spellcardInfo.isCapturing = 1;
                 g_EnemyManager.spellcardInfo.isActive = 1;
                 g_EnemyManager.spellcardInfo.idx = instruction->args.spellcardStart.spellcardId;
