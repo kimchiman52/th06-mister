@@ -1801,8 +1801,16 @@ void AnmManager::DrawTextToSprite(u32 textureDstIdx, i32 xPos, i32 yPos, i32 spr
         fontHeight = 15;
     }
 
+    // mister: test hook TH06_LANGTIME=1 (Lang.cpp): the game's own text draw timed too, the baseline for a translated one
+    static const bool timeHook = std::getenv("TH06_LANGTIME") != NULL;
+    const u64 t0 = timeHook ? SDL_GetPerformanceCounter() : 0;
     TextHelper::RenderTextToTexture(xPos, yPos, spriteWidth, spriteHeight, fontWidth, fontHeight, textColor,
                                     shadowColor, strToPrint, &this->textures[textureDstIdx]);
+    if (timeHook)
+    {
+        std::fprintf(stderr, "th06 text: game draw %.2f ms\n",
+                     (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency());
+    }
     //
     //    this->SetCurrentTexture(this->textures[textureDstIdx].handle);
     //    g_glFuncTable.glTexImage2D(GL_TEXTURE_2D, 0, g_TextureFormatGLFormatMapping[]);

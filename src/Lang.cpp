@@ -19,8 +19,6 @@
 #include <sys/stat.h>
 #include <thread>
 
-// TextHelper.cpp: the game's own copy step (pixels with alpha 0 left alone)
-void SurfaceOverwriteBlend(SDL_Surface *srcSurface, SDL_Surface *dstSurface, i32 x, i32 y);
 
 namespace Lang
 {
@@ -156,6 +154,28 @@ bool IsOurs(const AnmLoadedSprite *s)
     return s >= &s_Sprites[0] && s < &s_Sprites[kRows];
 }
 
+// TTF_SetFontSize empties the font's glyph cache (SDL_ttf 2.22): set a size only when it changes, so a run of lines at
+// one size renders from the cache
+void SetSize(TTF_Font *font, int px)
+{
+    static TTF_Font *fonts[2];
+    static int sizes[2];
+    for (int i = 0; i < 2; i++)
+    {
+        if (fonts[i] == font || fonts[i] == NULL)
+        {
+            if (fonts[i] != font || sizes[i] != px)
+            {
+                TTF_SetFontSize(font, px);
+            }
+            fonts[i] = font;
+            sizes[i] = px;
+            return;
+        }
+    }
+    TTF_SetFontSize(font, px);
+}
+
 void OpenFonts()
 {
     if (s_FontsTried)
@@ -225,9 +245,11 @@ void Gradient(i32 w, i32 h, i32 fontHeight)
             }
             if (p[3])
             {
-                p[0] = p[0] - p[0] * i / area / 2;
-                p[1] = p[1] - p[1] * i / area / 2;
-                p[2] = p[2] - p[2] * i / area / 4;
+                // the game's p - p * i / area / 2 (/ 4 for blue), with i / area as a 16-bit fraction
+                const u32 f = (u32)(((u64)i << 16) / area);
+                p[0] = p[0] - (u8)((p[0] * f) >> 17);
+                p[1] = p[1] - (u8)((p[1] * f) >> 17);
+                p[2] = p[2] - (u8)((p[2] * f) >> 18);
             }
         }
     }
@@ -254,10 +276,10 @@ i32 RenderRow(Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor s
         return -1;
     }
 
-    TTF_SetFontSize(fonts.main, fontHeight * 2);
+    SetSize(fonts.main, fontHeight * 2);
     if (fonts.fallback != NULL)
     {
-        TTF_SetFontSize(fonts.fallback, fontHeight * 2);
+        SetSize(fonts.fallback, fontHeight * 2);
     }
     // the text's baseline where MS Gothic's is (TextHelper::RenderTextToTexture)
     const i32 baselineShift = std::max(0, TTF_FontAscent(fonts.main) - (i32)(fontHeight * 2 * 0.86f + 0.5f));
@@ -274,42 +296,63 @@ i32 RenderRow(Kind kind, Id lang, i32 fontHeight, ZunColor textColor, ZunColor s
     }
     const i32 bufH = fontHeight * 2 + 6;
 
-    SDL_Rect clear{0, 0, s_Buf->w, s_Buf->h};
+    // only what the last line drew is cleared
+    static i32 dirtyW = 0;
+    SDL_Rect clear{0, 0, std::max(dirtyW, bufW), s_Buf->h};
     SDL_FillRect(s_Buf, &clear, 0);
-    if (shadowColor != COLOR_WHITE)
+    dirtyW = bufW;
+    // each run rendered once, in the text colour; its shadow is the same coverage in the shadow colour, copied whole
+    // at (+3, +2) as the game's shadow blit (no blending); then the text over it where its alpha is not 0
+    const SDL_Color tc{(u8)(textColor & 0xff), (u8)((textColor >> 8) & 0xff), (u8)((textColor >> 16) & 0xff), 0xff};
+    const u8 sr = shadowColor & 0xff, sg = (shadowColor >> 8) & 0xff, sb = (shadowColor >> 16) & 0xff;
+    std::vector<std::pair<SDL_Surface *, SDL_Point>> drawn;
+    for (const TextLayout::Run &r : line.runs)
     {
-        SDL_Color c{(u8)(shadowColor & 0xff), (u8)((shadowColor >> 8) & 0xff), (u8)((shadowColor >> 16) & 0xff), 0xff};
-        for (const TextLayout::Run &r : line.runs)
+        const int old = TTF_GetFontStyle(r.font);
+        TTF_SetFontStyle(r.font, r.style);
+        SDL_Surface *rs = TTF_RenderUTF8_Blended(r.font, r.text.c_str(), tc);
+        TTF_SetFontStyle(r.font, old);
+        SDL_Surface *t = rs != NULL ? SDL_ConvertSurfaceFormat(rs, SDL_PIXELFORMAT_RGBA32, 0) : NULL;
+        SDL_FreeSurface(rs);
+        if (t != NULL)
         {
-            const int old = TTF_GetFontStyle(r.font);
-            TTF_SetFontStyle(r.font, r.style);
-            SDL_Surface *s = TTF_RenderUTF8_Blended(r.font, r.text.c_str(), c);
-            TTF_SetFontStyle(r.font, old);
-            if (s != NULL)
+            const i32 dy = r.font != fonts.main ? TTF_FontAscent(fonts.main) - TTF_FontAscent(r.font) : 0;
+            drawn.push_back({t, SDL_Point{r.x - left, -baselineShift + dy}});
+        }
+    }
+    SDL_LockSurface(s_Buf);
+    for (int pass = shadowColor != COLOR_WHITE ? 0 : 1; pass < 2; pass++)
+    {
+        for (auto &[t, at] : drawn)
+        {
+            const i32 ox = at.x + (pass == 0 ? 3 : 0), oy = at.y + (pass == 0 ? 2 : 0);
+            for (i32 y = std::max(0, -oy); y < t->h && oy + y < s_Buf->h; y++)
             {
-                const i32 dy = r.font != fonts.main ? TTF_FontAscent(fonts.main) - TTF_FontAscent(r.font) : 0;
-                SDL_SetSurfaceBlendMode(s, SDL_BLENDMODE_NONE);
-                SDL_Rect d{r.x - left + 3, 2 - baselineShift + dy, s->w, s->h};
-                SDL_BlitSurface(s, NULL, s_Buf, &d);
-                SDL_FreeSurface(s);
+                const u8 *src = (const u8 *)t->pixels + y * t->pitch;
+                u8 *dst = (u8 *)s_Buf->pixels + (oy + y) * s_Buf->pitch;
+                for (i32 x = std::max(0, -ox); x < t->w && ox + x < s_Buf->w; x++)
+                {
+                    const u8 *sp = src + x * 4;
+                    u8 *dp = dst + (ox + x) * 4;
+                    if (pass == 0)
+                    {
+                        dp[0] = sr;
+                        dp[1] = sg;
+                        dp[2] = sb;
+                        dp[3] = sp[3];
+                    }
+                    else if (sp[3] != 0)
+                    {
+                        std::memcpy(dp, sp, 4);
+                    }
+                }
             }
         }
     }
+    SDL_UnlockSurface(s_Buf);
+    for (auto &d : drawn)
     {
-        SDL_Color c{(u8)(textColor & 0xff), (u8)((textColor >> 8) & 0xff), (u8)((textColor >> 16) & 0xff), 0xff};
-        for (const TextLayout::Run &r : line.runs)
-        {
-            const int old = TTF_GetFontStyle(r.font);
-            TTF_SetFontStyle(r.font, r.style);
-            SDL_Surface *s = TTF_RenderUTF8_Blended(r.font, r.text.c_str(), c);
-            TTF_SetFontStyle(r.font, old);
-            if (s != NULL)
-            {
-                const i32 dy = r.font != fonts.main ? TTF_FontAscent(fonts.main) - TTF_FontAscent(r.font) : 0;
-                SurfaceOverwriteBlend(s, s_Buf, r.x - left, -baselineShift + dy);
-                SDL_FreeSurface(s);
-            }
-        }
+        SDL_FreeSurface(d.first);
     }
     Gradient(bufW, bufH, fontHeight);
 
@@ -357,6 +400,7 @@ void Init()
 
 void Poll()
 {
+    (void)Current(); // opens the fonts once a translation is wanted
     static u32 calls;
     static struct timespec seen;
     static off_t seenSize = -1;
@@ -381,6 +425,14 @@ void Poll()
 
 Id Current()
 {
+    // the fonts are opened as soon as a translation is wanted and ready (at the start or at the switch, ~30 ms on the
+    // board once), not at a draw in play
+    static bool opened;
+    if (!opened && s_Wanted.load() != JA && s_Ready[s_Wanted.load()].load(std::memory_order_acquire) && TTF_WasInit())
+    {
+        opened = true;
+        OpenFonts();
+    }
     const int w = s_Wanted.load();
     return w != JA && s_Ready[w].load(std::memory_order_acquire) ? (Id)w : JA;
 }
@@ -496,10 +548,10 @@ std::vector<std::string> WrapComment(Id lang, const std::vector<std::string> &li
     {
         return lines;
     }
-    TTF_SetFontSize(fonts.main, 30);
+    SetSize(fonts.main, 30);
     if (fonts.fallback != NULL)
     {
-        TTF_SetFontSize(fonts.fallback, 30);
+        SetSize(fonts.fallback, 30);
     }
     const i32 room2 = (kGeom[KIND_MUSIC_COMMENT].wb - kGeom[KIND_MUSIC_COMMENT].wa) * 2 - 4;
     std::vector<std::string> out;
@@ -713,7 +765,7 @@ bool RunFitTest()
                     TextLayout::FontSet f;
                     f.main = s_Cjk;
                     f.fallback = NULL;
-                    TTF_SetFontSize(s_Cjk, fontHeight * 2);
+                    SetSize(s_Cjk, fontHeight * 2);
                     const i32 w = (TextLayout::PlainWidth(text.c_str(), f, TTF_STYLE_NORMAL) + 3 + 1) / 2;
                     cut = w > 256;
                 }
