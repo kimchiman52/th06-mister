@@ -33,4 +33,6 @@ CREDITS AND LICENCES (games/th06/licenses/THIRD-PARTY.txt names each part, its l
   th06-mister-@VERSION@-source.zip, published beside this zip.
   MiSTer_TH06 is a modified MiSTer Main (MiSTer-devel/Main_MiSTer), AGPL 3.0; its source is in
   games/th06/licenses/agpl. libGL.so.1 is the Pinedra GPU driver (LGPL 3.0); SDL2, SDL2_image and
-  SDL2_ttf are zlib; FreeType is under the FreeType License; the font is Noto Sans CJK (SIL OFL 1.1).
+  SDL2_ttf are zlib; FreeType is under the FreeType License; the fonts are Noto Sans CJK and Noto Sans
+  (SIL OFL 1.1). The translations are by the contributors of Touhou Patch Center (thpatch.net):
+  games/th06/licenses/Translations-thpatch.txt.

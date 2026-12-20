@@ -43,9 +43,9 @@ NotoSans-SemiCondensed.ttf (the font for the translations' Latin text)
   License 1.1: NotoSans-OFL-1.1.txt.
 
 lang/*.txt (the translations: English, Korean, Chinese, French, Spanish)
-  The translations of thpatch (https://www.thpatch.net), written by its translators, put in this port's own format by
-  mister/lang/thpatch2pack.py (French: English where the French one has no line, as thpatch's patch does). No licence
-  for them was found; they are the translators' work.
+  The work of the contributors of Touhou Patch Center (https://www.thpatch.net), from its thcrap patches, put in this
+  port's own format by mister/lang/thpatch2pack.py; no licence for them was found. The patches used, where they come
+  from and when: Translations-thpatch.txt.
 
 launcher.sh, th06-mister.sh, ports_setup.txt, ../../Scripts/kimch_ports_setup.sh, ../../_Ports/Touhou 6.mgl
   This port's scripts (their own source), under the GPL 3.0 as the port. launcher.sh is taken from the Pinedra SDK's
