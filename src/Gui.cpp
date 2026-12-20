@@ -11,10 +11,13 @@
 #include "ChainPriorities.hpp"
 #include "FileSystem.hpp"
 #include "GameManager.hpp"
+#include "Lang.hpp"
 #include "Player.hpp"
 #include "SoundPlayer.hpp"
 #include "Stage.hpp"
 #include "ZunColor.hpp"
+#include "i18n.hpp"
+#include "lang/LangPack.hpp"
 #include "utils.hpp"
 
 Gui g_Gui;
@@ -219,22 +222,80 @@ ChainCallbackResult Gui::OnDraw(Gui *gui)
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }
 
+// mister: the language a stage's dialogue was loaded in (Gui::LoadMsg), for drawing it and its box
+static Lang::Id s_MsgLang = Lang::JA;
+
+// mister: a translated bomb name, by the game's own (Japanese) one
+static const char *TranslatedBombName(const char *bombName, Lang::Id lang)
+{
+    const LangPack *pack = Lang::Pack(lang);
+    if (pack == NULL)
+    {
+        return NULL;
+    }
+    const char *id = std::strcmp(bombName, TH_REIMU_A_BOMB_NAME) == 0    ? "th06 Bomb Reimu A"
+                     : std::strcmp(bombName, TH_REIMU_B_BOMB_NAME) == 0  ? "th06 Bomb Reimu B"
+                     : std::strcmp(bombName, TH_MARISA_A_BOMB_NAME) == 0 ? "th06 Bomb Marisa A"
+                     : std::strcmp(bombName, TH_MARISA_B_BOMB_NAME) == 0 ? "th06 Bomb Marisa B"
+                                                                          : NULL;
+    return id != NULL ? pack->String(id) : NULL;
+}
+
+// mister: the in-stage "♪ title" line, translated (themes by track: stage N's theme is track 2N, its boss's 2N + 1; currentStage is 1-based in a stage)
+static bool DrawSongName(AnmVm *vm, i32 songIdx)
+{
+    const Lang::Id lang = Lang::Current();
+    const LangPack *pack = Lang::Pack(lang);
+    const char *title = pack != NULL ? pack->Theme(g_GameManager.currentStage * 2 + songIdx) : NULL;
+    if (title == NULL)
+    {
+        Lang::RestoreSprite(vm);
+        return false;
+    }
+    const char *fmt = pack->String("th06 BGM In-game format");
+    char line[512];
+    std::snprintf(line, sizeof(line), fmt != NULL ? fmt : "\xe2\x99\xaa%s", title);
+    return Lang::DrawText(vm, Lang::KIND_SONG, lang, COLOR_RGB(COLOR_LIGHTCYAN), COLOR_RGB(COLOR_BLACK), line);
+}
+
 void Gui::ShowBombNamePortrait(u32 sprite, const char *bombName)
 {
     g_AnmManager->SetAndExecuteScriptIdx(&this->impl->playerSpellcardPortrait, 0x4a1);
     g_AnmManager->SetActiveSprite(&this->impl->playerSpellcardPortrait, sprite);
     g_AnmManager->SetAndExecuteScriptIdx(&this->impl->bombSpellcardName, 0x706);
+    // mister: a translated name is drawn at its measured width, and the bar under it is as long
+    const Lang::Id lang = Lang::Current();
+    const char *translated = TranslatedBombName(bombName, lang);
+    if (translated != NULL &&
+        Lang::DrawText(&this->impl->bombSpellcardName, Lang::KIND_BOMB, lang, 0xf0f0ff, 0x0, translated))
+    {
+        this->bombSpellcardBarLength = Lang::LastWidth() + 16;
+        g_Supervisor.unk198 = 3;
+        g_SoundPlayer.PlaySoundByIdx(SOUND_BOMB);
+        return;
+    }
     g_AnmManager->DrawVmTextFmt(&this->impl->bombSpellcardName, 0xf0f0ff, 0x0, bombName);
     this->bombSpellcardBarLength = std::strlen(bombName) * 0xf / 2.0f + 16;
     g_Supervisor.unk198 = 3;
     g_SoundPlayer.PlaySoundByIdx(SOUND_BOMB);
 }
 
-void Gui::ShowSpellcard(i32 spellcardSprite, const char *spellcardName)
+void Gui::ShowSpellcard(i32 spellcardSprite, const char *spellcardName, i32 spellcardId)
 {
     g_AnmManager->SetAndExecuteScriptIdx(&this->impl->enemySpellcardPortrait, ANM_SCRIPT_FACE_ENEMY_SPELLCARD_PORTRAIT);
     g_AnmManager->SetActiveSprite(&this->impl->enemySpellcardPortrait, ANM_SPRITE_FACE_STAGE_START + spellcardSprite);
     g_AnmManager->SetAndExecuteScriptIdx(&this->impl->enemySpellcardName, ANM_SCRIPT_TEXT_ENEMY_SPELLCARD_NAME);
+    // mister: a translated name by spell number, at its measured width (the score record keeps the game's own name)
+    const Lang::Id lang = Lang::Current();
+    const LangPack *pack = Lang::Pack(lang);
+    const char *translated = pack != NULL && spellcardId >= 0 ? pack->Spell(spellcardId) : NULL;
+    if (translated != NULL && Lang::DrawText(&this->impl->enemySpellcardName, Lang::KIND_SPELL, lang, 0xfff0f0,
+                                             COLOR_RGB(COLOR_BLACK), translated))
+    {
+        this->blueSpellcardBarLength = Lang::LastWidth() + 16.0f;
+        g_SoundPlayer.PlaySoundByIdx(SOUND_BOMB);
+        return;
+    }
     g_AnmManager->DrawStringFormat(&this->impl->enemySpellcardName, 0xfff0f0, COLOR_RGB(COLOR_BLACK), spellcardName);
     this->blueSpellcardBarLength = std::strlen(spellcardName) * 15 / 2.0f + 16.0f;
     g_SoundPlayer.PlaySoundByIdx(SOUND_BOMB);
@@ -437,12 +498,25 @@ ZunResult Gui::ActualAddedCallback()
     this->impl->enemySpellcardName.fontHeight = 15;
     g_AnmManager->SetAndExecuteScriptIdx(&this->impl->stageNameSprite, ANM_SCRIPT_TEXT_STAGE_NAME);
     g_AnmManager->SetAndExecuteScriptIdx(&this->impl->songNameSprite, ANM_SCRIPT_TEXT_SONG_NAME);
-    g_AnmManager->DrawStringFormat2(&this->impl->stageNameSprite, COLOR_RGB(COLOR_LIGHTCYAN), COLOR_RGB(COLOR_BLACK),
-                                    g_Stage.stdData->stageName);
+    {
+        // mister: the stage title and song line translated (stages.js, themes.js)
+        const Lang::Id lang = Lang::Current();
+        const LangPack *pack = Lang::Pack(lang);
+        const char *stageName = pack != NULL ? pack->Stage(g_GameManager.currentStage) : NULL;
+        if (stageName == NULL || !Lang::DrawText(&this->impl->stageNameSprite, Lang::KIND_STAGE, lang,
+                                                 COLOR_RGB(COLOR_LIGHTCYAN), COLOR_RGB(COLOR_BLACK), stageName))
+        {
+            g_AnmManager->DrawStringFormat2(&this->impl->stageNameSprite, COLOR_RGB(COLOR_LIGHTCYAN),
+                                            COLOR_RGB(COLOR_BLACK), g_Stage.stdData->stageName);
+        }
+    }
     this->impl->songNameSprite.fontWidth = 16;
     this->impl->songNameSprite.fontHeight = 16;
-    g_AnmManager->DrawStringFormat(&this->impl->songNameSprite, COLOR_RGB(COLOR_LIGHTCYAN), COLOR_RGB(COLOR_BLACK),
-                                   TH_SONG_NAME, g_Stage.stdData->songNames[0]);
+    if (!DrawSongName(&this->impl->songNameSprite, 0))
+    {
+        g_AnmManager->DrawStringFormat(&this->impl->songNameSprite, COLOR_RGB(COLOR_LIGHTCYAN), COLOR_RGB(COLOR_BLACK),
+                                       TH_SONG_NAME, g_Stage.stdData->songNames[0]);
+    }
     this->impl->msg.currentMsgIdx = 0xffffffff;
     this->impl->finishedStage = 0;
     this->impl->bonusScore.isShown = 0;
@@ -461,7 +535,9 @@ ZunResult Gui::LoadMsg(const char *path) const
     i32 idx;
 
     this->FreeMsgFile();
-    this->impl->msg.msgFile = (MsgRawHeader *)FileSystem::OpenPath(path, 0);
+    // mister: the dialogue in the language set now (thcrap's .msg rules, Lang.cpp / lang/MsgPatch.cpp), for the stage
+    s_MsgLang = Lang::Current();
+    this->impl->msg.msgFile = (MsgRawHeader *)Lang::PatchMsg(path, FileSystem::OpenPath(path, 0), s_MsgLang);
     if (this->impl->msg.msgFile == NULL)
     {
         g_GameErrorContext.Log(TH_ERR_GUI_MSG_FILE_CORRUPTED, path);
@@ -572,7 +648,10 @@ ZunResult GuiImpl::RunMsg()
             break;
         case MSG_OPCODE_TEXTDIALOGUE:
             args = &this->msg.currentInstr->args;
-            if (args->text.textLine == 0 && 0 <= this->msg.dialogueLines[1].anmFileIndex)
+            if (args->text.textLine == 0 && 0 <= this->msg.dialogueLines[1].anmFileIndex &&
+                !Lang::DrawText(&this->msg.dialogueLines[1], Lang::KIND_DIALOGUE, s_MsgLang,
+                                this->msg.textColorsA[args->text.textColor],
+                                this->msg.textColorsB[args->text.textColor], ""))
             {
                 g_AnmManager->DrawVmTextFmt(&this->msg.dialogueLines[1], this->msg.textColorsA[args->text.textColor],
                                             this->msg.textColorsB[args->text.textColor], " ");
@@ -581,9 +660,14 @@ ZunResult GuiImpl::RunMsg()
                                                  0x702 + args->text.textLine);
             this->msg.dialogueLines[args->text.textLine].fontWidth =
                 this->msg.dialogueLines[args->text.textLine].fontHeight = this->msg.fontSize;
-            g_AnmManager->DrawVmTextFmt(&this->msg.dialogueLines[args->text.textLine],
-                                        this->msg.textColorsA[args->text.textColor],
-                                        this->msg.textColorsB[args->text.textColor], args->text.text);
+            if (!Lang::DrawText(&this->msg.dialogueLines[args->text.textLine], Lang::KIND_DIALOGUE, s_MsgLang,
+                                this->msg.textColorsA[args->text.textColor],
+                                this->msg.textColorsB[args->text.textColor], args->text.text))
+            {
+                g_AnmManager->DrawVmTextFmt(&this->msg.dialogueLines[args->text.textLine],
+                                            this->msg.textColorsA[args->text.textColor],
+                                            this->msg.textColorsB[args->text.textColor], args->text.text);
+            }
             this->msg.framesElapsedDuringPause = 0;
             break;
         case MSG_OPCODE_WAIT:
@@ -618,9 +702,12 @@ ZunResult GuiImpl::RunMsg()
             g_AnmManager->SetAndExecuteScriptIdx(&this->songNameSprite, 0x701);
             this->songNameSprite.fontWidth = 16;
             this->songNameSprite.fontHeight = 16;
-            g_AnmManager->DrawStringFormat(&this->songNameSprite, COLOR_RGB(COLOR_LIGHTCYAN), COLOR_RGB(COLOR_BLACK),
-                                           TH_SONG_NAME,
-                                           g_Stage.stdData->songNames[this->msg.currentInstr->args.music]);
+            if (!DrawSongName(&this->songNameSprite, this->msg.currentInstr->args.music))
+            {
+                g_AnmManager->DrawStringFormat(&this->songNameSprite, COLOR_RGB(COLOR_LIGHTCYAN),
+                                               COLOR_RGB(COLOR_BLACK), TH_SONG_NAME,
+                                               g_Stage.stdData->songNames[this->msg.currentInstr->args.music]);
+            }
             if (g_Supervisor.PlayMidiFile(this->msg.currentInstr->args.music) != ZUN_SUCCESS)
             {
                 g_Supervisor.PlayAudio(g_Stage.stdData->songPaths[this->msg.currentInstr->args.music]);
@@ -630,9 +717,14 @@ ZunResult GuiImpl::RunMsg()
             args = &this->msg.currentInstr->args;
             g_AnmManager->SetAndExecuteScriptIdx(&this->msg.introLines[args->text.textLine],
                                                  args->text.textLine + 0x704);
-            g_AnmManager->DrawStringFormat(&this->msg.introLines[args->text.textLine],
-                                           this->msg.textColorsA[args->text.textColor],
-                                           this->msg.textColorsB[args->text.textColor], args->text.text);
+            if (!Lang::DrawText(&this->msg.introLines[args->text.textLine], Lang::KIND_INTRO, s_MsgLang,
+                                this->msg.textColorsA[args->text.textColor],
+                                this->msg.textColorsB[args->text.textColor], args->text.text))
+            {
+                g_AnmManager->DrawStringFormat(&this->msg.introLines[args->text.textLine],
+                                               this->msg.textColorsA[args->text.textColor],
+                                               this->msg.textColorsB[args->text.textColor], args->text.text);
+            }
             this->msg.framesElapsedDuringPause = 0;
             break;
         case MSG_OPCODE_STAGERESULTS:
@@ -726,6 +818,16 @@ ZunResult GuiImpl::DrawDialogue() const
         dialogueBoxHeight = 48.0f;
     }
     VertexDiffuseXyzrhw vertices[4];
+    // mister: a translated dialogue (its text starts at 48 and may be 352 px wide: Lang.cpp) gets a box from 40 to 408
+    //   instead of 80 to 368
+    const f32 boxLeftX =
+        s_MsgLang != Lang::JA
+            ? g_GameManager.arcadeRegionTopLeftPos.x + 8.0f
+            : g_GameManager.arcadeRegionTopLeftPos.x + (g_GameManager.arcadeRegionSize.x - 256.0f) / 2.0f - 16.0f;
+    const f32 boxRightX = s_MsgLang != Lang::JA ? g_GameManager.arcadeRegionTopLeftPos.x +
+                                                      g_GameManager.arcadeRegionSize.x - 8.0f
+                                                : g_GameManager.arcadeRegionTopLeftPos.x +
+                                                      (g_GameManager.arcadeRegionSize.x - 256.0f) / 2.0f + 256.0f + 16.0f;
     // Probably not what Zun wrote, but I don't like Zun's design. My guess is
     // Zun made a separate vertex structure with a ZunVec3 for the xyz, a
     // separate f32 for the w, and a D3DCOLOR for the diffuse. This kinda makes
@@ -737,7 +839,7 @@ ZunResult GuiImpl::DrawDialogue() const
     //           sizeof(ZunVec3));
 
     vertices[0].position =
-        ZunVec4(g_GameManager.arcadeRegionTopLeftPos.x + (g_GameManager.arcadeRegionSize.x - 256.0f) / 2.0f - 16.0f,
+        ZunVec4(boxLeftX,
                 384.0f, 0.0f, 1.0f);
 
     //    std::memcpy(&vertices[1].position,
@@ -746,8 +848,7 @@ ZunResult GuiImpl::DrawDialogue() const
     //                        384.0f, 0.0f),
     //           sizeof(ZunVec3));
 
-    vertices[1].position = ZunVec4(g_GameManager.arcadeRegionTopLeftPos.x +
-                                       (g_GameManager.arcadeRegionSize.x - 256.0f) / 2.0f + 256.0f + 16.0f,
+    vertices[1].position = ZunVec4(boxRightX,
                                    384.0f, 0.0f, 1.0f),
 
     //    std::memcpy(&vertices[2].position,
@@ -757,7 +858,7 @@ ZunResult GuiImpl::DrawDialogue() const
     //           sizeof(ZunVec3));
 
         vertices[2].position =
-            ZunVec4(g_GameManager.arcadeRegionTopLeftPos.x + (g_GameManager.arcadeRegionSize.x - 256.0f) / 2.0f - 16.0f,
+            ZunVec4(boxLeftX,
                     384.0f + dialogueBoxHeight, 0.0f, 1.0f),
 
     //    std::memcpy(&vertices[3].position,
@@ -766,8 +867,7 @@ ZunResult GuiImpl::DrawDialogue() const
     //                        384.0f + dialogueBoxHeight, 0.0f),
     //           sizeof(ZunVec3));
 
-        vertices[3].position = ZunVec4(g_GameManager.arcadeRegionTopLeftPos.x +
-                                           (g_GameManager.arcadeRegionSize.x - 256.0f) / 2.0f + 256.0f + 16.0f,
+        vertices[3].position = ZunVec4(boxRightX,
                                        384.0f + dialogueBoxHeight, 0.0f, 1.0f);
 
     vertices[0].diffuse = vertices[1].diffuse = ColorData(0xd0000000);

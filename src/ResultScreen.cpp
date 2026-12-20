@@ -1,4 +1,6 @@
 #include "ResultScreen.hpp"
+#include "Lang.hpp"
+#include "lang/LangPack.hpp"
 #include "AnmManager.hpp"
 #include "AsciiManager.hpp"
 #include "BulletManager.hpp"
@@ -33,6 +35,35 @@ static const char *const g_AlphabetList =
 static const char *const g_CharacterList[6] = {TH_HAKUREI_REIMU_SPIRIT,  TH_HAKUREI_REIMU_DREAM,
                                                TH_KIRISAME_MARISA_DEVIL, TH_KIRISAME_MARISA_LOVE,
                                                TH_SATSUKI_RIN_FLOWER,    TH_SATSUKI_RIN_WIND};
+
+// mister: a character's name on the score screens, translated when a translation is shown
+static void DrawCharacterName(AnmVm *vm, i32 idx)
+{
+    static const char *const ids[6] = {"th06 Stats ReimuA", "th06 Stats ReimuB", "th06 Stats MarisaA",
+                                       "th06 Stats MarisaB", NULL, NULL};
+    const Lang::Id lang = Lang::Current();
+    const LangPack *pack = Lang::Pack(lang);
+    const char *name = pack != NULL && ids[idx] != NULL ? pack->String(ids[idx]) : NULL;
+    if (name == NULL ||
+        !Lang::DrawText(vm, Lang::KIND_RESULT_NAME, lang, COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK), name))
+    {
+        g_AnmManager->DrawStringFormat2(vm, COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK), g_CharacterList[idx]);
+    }
+}
+
+// mister: spell card [idx]'s name in the spell card list, translated by number when a translation is shown (the score
+//   file keeps the game's own name)
+static void DrawSpellName(AnmVm *vm, i32 idx, const char *name)
+{
+    const Lang::Id lang = Lang::Current();
+    const LangPack *pack = Lang::Pack(lang);
+    const char *translated = pack != NULL ? pack->Spell(idx) : NULL;
+    if (translated == NULL || !Lang::DrawText(vm, Lang::KIND_RESULT_SPELL, lang, COLOR_RGB(COLOR_WHITE),
+                                              COLOR_RGB(COLOR_BLACK), translated))
+    {
+        g_AnmManager->DrawVmTextFmt(vm, COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK), name);
+    }
+}
 
 static const f32 g_SpellcardsWeightsList[5] = {1.0f, 1.5f, 1.5f, 2.0f, 2.5f};
 
@@ -551,15 +582,13 @@ i32 ResultScreen::HandleResultKeyboard()
             sprite->pendingInterrupt = this->diffSelected + 3;
         }
 
-        g_AnmManager->DrawStringFormat2(this->unk_28a0, COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK),
-                                        g_CharacterList[this->charUsed * 2]);
+        DrawCharacterName(this->unk_28a0, this->charUsed * 2);
         if (g_GameManager.shotType != SHOT_TYPE_A)
         {
             this->unk_28a0[0].color = COLOR_TRANSPARENT_WHITE;
         }
 
-        g_AnmManager->DrawStringFormat2(&this->unk_28a0[1], COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK),
-                                        g_CharacterList[this->charUsed * 2]);
+        DrawCharacterName(&this->unk_28a0[1], this->charUsed * 2);
         if (g_GameManager.shotType != SHOT_TYPE_B)
         {
             this->unk_28a0[1].color = COLOR_TRANSPARENT_WHITE;
@@ -1599,10 +1628,8 @@ ChainCallbackResult ResultScreen::OnUpdate(ResultScreen *resultScreen)
         if (resultScreen->charUsed != resultScreen->cursor && resultScreen->frameTimer == 20)
         {
             resultScreen->charUsed = resultScreen->cursor;
-            g_AnmManager->DrawStringFormat2(&resultScreen->unk_28a0[0], COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK),
-                                            g_CharacterList[resultScreen->charUsed * 2]);
-            g_AnmManager->DrawStringFormat2(&resultScreen->unk_28a0[1], COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK),
-                                            g_CharacterList[resultScreen->charUsed * 2 + 1]);
+            DrawCharacterName(&resultScreen->unk_28a0[0], resultScreen->charUsed * 2);
+            DrawCharacterName(&resultScreen->unk_28a0[1], resultScreen->charUsed * 2 + 1);
         }
         if (resultScreen->frameTimer < 30)
         {
@@ -1652,8 +1679,7 @@ ChainCallbackResult ResultScreen::OnUpdate(ResultScreen *resultScreen)
                 }
                 else
                 {
-                    g_AnmManager->DrawVmTextFmt(&resultScreen->unk_28a0[i % 10], COLOR_RGB(COLOR_WHITE),
-                                                COLOR_RGB(COLOR_BLACK), g_GameManager.catk[i].name);
+                    DrawSpellName(&resultScreen->unk_28a0[i % 10], i, g_GameManager.catk[i].name);
                 }
             }
         }

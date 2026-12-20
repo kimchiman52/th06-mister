@@ -435,6 +435,13 @@ void FixedFunctionGL::SetTextureSubImage(i32 xoffset, i32 yoffset, i32 width, i3
     g_glFuncTable.glTexSubImage2D(GL_TEXTURE_2D, 0, xoffset, yoffset, width, height, GL_RGB, GL_UNSIGNED_BYTE, data);
 }
 
+void FixedFunctionGL::SetTextureSubImageRGBA(i32 xoffset, i32 yoffset, i32 width, i32 height, const void *data)
+{
+    g_GlCounts.uploads++;
+    g_GlCounts.uploadPixels += width * height;
+    g_glFuncTable.glTexSubImage2D(GL_TEXTURE_2D, 0, xoffset, yoffset, width, height, GL_RGBA, GL_UNSIGNED_BYTE, data);
+}
+
 static void ReadWindow(i32 x, i32 y, i32 width, i32 height, u8 *pixels)
 {
     g_glFuncTable.glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);

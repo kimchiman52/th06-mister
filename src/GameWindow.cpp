@@ -186,7 +186,9 @@ RenderResult GameWindow::Render()
         this->curFrame++;
     }
 
-    if (g_Supervisor.cfg.windowed || g_Supervisor.ShouldRunAt60Fps())
+    // mister: test hook TH06_FAST=1: no wait between frames (a PC test runs as fast as it can; the game is the same)
+    static const bool fastHook = std::getenv("TH06_FAST") != NULL;
+    if ((g_Supervisor.cfg.windowed || g_Supervisor.ShouldRunAt60Fps()) && !fastHook)
     {
         FieldLock::Start();
         if (this->curFrame != 0)

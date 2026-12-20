@@ -5,9 +5,59 @@
 #include "ChainPriorities.hpp"
 #include "Controller.hpp"
 #include "FileSystem.hpp"
+#include "Lang.hpp"
+#include "lang/LangPack.hpp"
 #include "utils.hpp"
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
+
+// mister: the language the music room was opened in; its titles and comments are drawn in it
+static Lang::Id s_MusicLang = Lang::JA;
+
+// mister: a translated comment for track [song] (0-based), one wide sprite a line (the odd sprites hidden); false if the
+//   track has none
+static bool DrawTranslatedComment(AnmVm *sprites, i32 count, i32 song)
+{
+    const LangPack *pack = Lang::Pack(s_MusicLang);
+    const std::vector<std::string> *packLines = pack != NULL ? pack->Comment(song + 1) : NULL;
+    if (packLines == NULL)
+    {
+        return false;
+    }
+    const std::vector<std::string> wrapped = Lang::WrapComment(s_MusicLang, *packLines, count / 2);
+    const std::vector<std::string> *lines = &wrapped;
+    for (i32 i = 0; i < count; i++)
+    {
+        AnmVm *vm = &sprites[i];
+        vm->pos.y = 320.0f + ((i / 2) << 4);
+        vm->pos.z = 0.0f;
+        vm->flags.anchor = AnmVmAnchor_TopLeft;
+        const i32 line = i / 2;
+        if (i % 2 != 0 || line >= (i32)lines->size() || (*lines)[line].empty())
+        {
+            Lang::RestoreSprite(vm);
+            vm->flags.flag1 = 0;
+            continue;
+        }
+        std::string text = (*lines)[line];
+        if (text == "@")
+        {
+            const char *fmt = pack->String("Music Room Numbered Title");
+            const char *title = pack->Theme(song + 1);
+            char buf[512];
+            std::snprintf(buf, sizeof(buf), fmt != NULL ? fmt : "No.%2d  %s", song + 1, title != NULL ? title : "");
+            text = buf;
+        }
+        vm->flags.flag1 = 1;
+        if (!Lang::DrawText(vm, Lang::KIND_MUSIC_COMMENT, s_MusicLang, COLOR_MUSIC_ROOM_SONG_DESC_TEXT,
+                            COLOR_MUSIC_ROOM_SONG_DESC_SHADOW, text.c_str()))
+        {
+            return false;
+        }
+    }
+    return true;
+}
 
 ZunResult MusicRoom::CheckInputEnable()
 {
@@ -69,7 +119,10 @@ bool MusicRoom::ProcessInput()
         g_Supervisor.PlayAudio(this->trackDescriptors[this->selectedSongIndex].path);
 
         // Update description to match newly selected song
-        for (i = 0; i < ARRAY_SIZE_SIGNED(this->descriptionSprites); i++)
+        for (i = DrawTranslatedComment(this->descriptionSprites, ARRAY_SIZE_SIGNED(this->descriptionSprites),
+                                       this->selectedSongIndex)
+                     ? ARRAY_SIZE_SIGNED(this->descriptionSprites)
+                     : 0; i < ARRAY_SIZE_SIGNED(this->descriptionSprites); i++)
         {
             std::memset(lineCharBuffer, 0, sizeof(lineCharBuffer));
 
@@ -254,6 +307,7 @@ ZunResult MusicRoom::AddedCallback(MusicRoom *musicRoom)
 
     g_AnmManager->SetAndExecuteScriptIdx(musicRoom->mainVm, ANM_OFFSET_MUSIC00);
     musicRoom->waitFramesCount = 0;
+    s_MusicLang = Lang::Current(); // mister
     currChar = (char *)FileSystem::OpenPath("data/musiccmt.txt", 0);
     fileBase = currChar;
 
@@ -359,8 +413,16 @@ finishMusiccmtRead:
     for (i = 0; i < musicRoom->numDescriptors; i++)
     {
         g_AnmManager->InitializeAndSetSprite(&musicRoom->titleSprites[i], ANM_OFFSET_MUSIC01 + i);
-        g_AnmManager->DrawVmTextFmt(&musicRoom->titleSprites[i], COLOR_MUSIC_ROOM_SONG_TITLE_TEXT,
-                                    COLOR_MUSIC_ROOM_SONG_TITLE_SHADOW, musicRoom->trackDescriptors[i].title);
+        // mister: the translated title (themes.js), when there is one
+        const LangPack *pack = Lang::Pack(s_MusicLang);
+        const char *title = pack != NULL ? pack->Theme(i + 1) : NULL;
+        if (title == NULL ||
+            !Lang::DrawText(&musicRoom->titleSprites[i], Lang::KIND_MUSIC_TITLE, s_MusicLang,
+                            COLOR_MUSIC_ROOM_SONG_TITLE_TEXT, COLOR_MUSIC_ROOM_SONG_TITLE_SHADOW, title))
+        {
+            g_AnmManager->DrawVmTextFmt(&musicRoom->titleSprites[i], COLOR_MUSIC_ROOM_SONG_TITLE_TEXT,
+                                        COLOR_MUSIC_ROOM_SONG_TITLE_SHADOW, musicRoom->trackDescriptors[i].title);
+        }
         musicRoom->titleSprites[i].pos.x = 93.0f;
         musicRoom->titleSprites[i].pos.y = 104.0f + ((i + 1) * 18) - 20.0f;
         musicRoom->titleSprites[i].pos.z = 0.0f;
@@ -371,6 +433,13 @@ finishMusiccmtRead:
     for (i = 0; i < ARRAY_SIZE_SIGNED(musicRoom->descriptionSprites); i++)
     {
         g_AnmManager->InitializeAndSetSprite(&musicRoom->descriptionSprites[i], ANM_SCRIPT_TEXT_MUSIC_ROOM_DESC + i);
+    }
+    // mister: a translated comment for the first track, else the game's own
+    for (i = DrawTranslatedComment(musicRoom->descriptionSprites, ARRAY_SIZE_SIGNED(musicRoom->descriptionSprites), 0)
+                 ? ARRAY_SIZE_SIGNED(musicRoom->descriptionSprites)
+                 : 0;
+         i < ARRAY_SIZE_SIGNED(musicRoom->descriptionSprites); i++)
+    {
         std::memset(lineCharBuffer, 0, sizeof(lineCharBuffer));
 
         if (i % 2 == 0 || strlen(musicRoom->trackDescriptors[musicRoom->selectedSongIndex].description[i / 2]) > 32)

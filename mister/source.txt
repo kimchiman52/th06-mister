@@ -12,6 +12,8 @@ mister/deps-arm.sh
 mister/build-arm.sh
 mister/Makefile
 mister/embed.py
+# the language packs' converter (mkzip.sh runs it on thpatch's files)
+mister/lang
 # MiSTer_TH06 (AGPL 3.0): mister/agpl/build-main.sh, the Main_MiSTer commit it builds on and the change to it
 mister/agpl/LICENSE
 mister/agpl/NOTICE.md
@@ -110,6 +112,9 @@ src/graphics/WebGL.hpp
 src/graphics/ff.frag
 src/graphics/ff.vert
 src/i18n.hpp
+src/Lang.cpp
+src/Lang.hpp
+src/lang
 src/inttypes.hpp
 src/main.cpp
 src/midi/MidiDefault.cpp
