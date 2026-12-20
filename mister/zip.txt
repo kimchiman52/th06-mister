@@ -24,6 +24,7 @@
 644|games/th06/lang/fr|@lang/fr
 644|games/th06/lang/es.txt|@lang/es.txt
 644|games/th06/lang/es|@lang/es
+644|games/th06/title.jpg|mister/title.jpg
 755|games/th06/launcher.sh|mister/launcher.sh
 755|games/th06/th06-mister.sh|mister/th06-mister.sh
 644|games/th06/ports_setup.txt|mister/ports_setup.txt
