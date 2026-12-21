@@ -1,6 +1,6 @@
 #!/bin/sh
 # mister/deps-arm.sh DEPS: the libraries the MiSTer build links, built for the DE10-Nano's ARM (Cortex-A9, armhf,
-# glibc 2.31) in the pinedra-arm image (~/Developer/pinedra-driver/driver/docker/Dockerfile: Debian bullseye, gcc 10),
+# glibc 2.31) in the pinedra-arm image (pinedra-driver's driver/docker/Dockerfile: Debian bullseye, gcc 10),
 # with podman. DEPS holds the sources (fetched once by this script):
 #   src/sdl2-src         SDL2 2.30.9 with Pinedra's patch (pinedra-driver ports/runtime/sdl2-2.30.9-pinedra.patch):
 #                        the "pinedra" video driver (SDL_GL_* on Pinedra's libGL.so.1), the MiSTer gamepad, "mraudio".
@@ -11,7 +11,7 @@
 # Out: DEPS/arm (include/, lib/: libSDL2-2.0.so.0, libSDL2_image-2.0.so.0, libSDL2_ttf.a, libfreetype.a).
 set -e
 D=$(mkdir -p "$1" && cd "$1" && pwd)
-PINEDRA=${PINEDRA:-$HOME/Developer/pinedra-driver}
+PINEDRA=${PINEDRA:?set PINEDRA to a pinedra-driver checkout}
 S=$D/src; mkdir -p $S
 [ -d $S/sdl2-src ] || { git clone -q --depth 1 --branch release-2.30.9 https://github.com/libsdl-org/SDL.git $S/sdl2-src &&
     git -C $S/sdl2-src apply $PINEDRA/ports/runtime/sdl2-2.30.9-pinedra.patch; }

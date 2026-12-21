@@ -4,7 +4,7 @@
 // here from pinedra-confstr.txt: the lines that are not blank or #, as mkconfstr.py joins them); the core's options all at value 0, the
 // daemon's mask bit 0 clear (a game that is not Pinedra Collection's, as our ports are).
 // Usage: menu_render CONFSTR_TXT GAME (th06, th07 or nookery): the menu_extra lines as GAME's main program sets them.
-// The expected lines are in menu_check.sh, written by hand from the conf string and sb's order (2026-12-13).
+// The expected lines are in menu_check.sh, written by hand from the conf string and the intended order.
 // Licence: GNU AGPL 3.0 (mister/agpl/LICENSE).
 #include <stdio.h>
 #include <stdlib.h>

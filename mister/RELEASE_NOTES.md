@@ -5,10 +5,9 @@ Pinedra GPU core (Pinedra Collection). It is the Touhou 6 decompilation's portab
 
 ## What works
 
-- Two ways to install: the zip with Scripts > kimch_ports_setup, or the package th06-mister-@VERSION@.tar.gz that
-  Pinedra Collection installs with its own setup (Scripts/th06_setup.sh, MiSTer_TH06 at the card's top). Either way
-  kimch_ports_setup writes the [TH06] section into the ini MiSTer uses, and into MiSTer.ini as well when that is
-  another file.
+- The package th06-mister-@VERSION@.tar.gz, installed by Pinedra Collection or by hand with its setup
+  (Scripts/th06_setup.sh; MiSTer_TH06 at the card's top). The setup writes the [TH06] section into the ini MiSTer
+  uses, and into MiSTer.ini as well when that is another file.
 - The game from your own v1.02h files: menus, stages 1 to 6 and Extra played on the MiSTer.
 - 60 fps in the heaviest play measured (stage 6 Lunatic and Extra, full power, shot held, bombing).
 - Music from the game's WAV files with the game's loop points, and the sound effects.
@@ -30,6 +29,6 @@ Pinedra GPU core (Pinedra Collection). It is the Touhou 6 decompilation's portab
 
 ## Install
 
-See README.txt (the same text as README-th06.txt at the zip's top): unzip onto the SD card, copy your six
-紅魔郷*.DAT files and the bgm folder into games/th06, run Scripts > kimch_ports_setup once, play from
-_Other > Touhou 6 (Pinedra).
+See README.txt in games/th06: Pinedra Collection installs the package, or copy th06-mister-@VERSION@.tar.gz
+and th06_setup.sh into Scripts on the SD card and run Scripts > th06_setup; then copy your game files into
+games/th06 and play from _Other > Touhou 6 (Pinedra).

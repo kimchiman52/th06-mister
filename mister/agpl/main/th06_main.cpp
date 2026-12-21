@@ -1,7 +1,6 @@
 // MiSTer_TH06: Main_MiSTer's main program for th06's menu entry (the Pinedra core under the name the entry's shortcut
 // gives it, "TH06"; MiSTer.ini's section for that name says main=<this program>). Main_MiSTer as it is, started the
-// same way, starting the game itself at its start (launcher.sh --core, launcher_start), and things of its own, taken from the
-// MBAACC port's MiSTer_MBAACC (port/mister/agpl/main/mbaacc_main.cpp):
+// same way, starting the game itself at its start (launcher.sh --core, launcher_start), and things of its own:
 //   the core page's lines: Button check first, Orientation, Hitbox and Language below it, then the core's own lines (Pinedra's:
 //     its Video page, where "Vsync" follows the core's "VSync follows"), and "Restart" on the last line above exit,
 //     which loads the core again as it was: the game starts anew;

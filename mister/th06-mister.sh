@@ -2,7 +2,7 @@
 # mister/th06-mister.sh: starts th06 (beside this script, with the game's files) on the Pinedra core, through
 # Pinedra's SDL2 runtime and driver in lib/ beside it. NAME=value lines in env.txt beside it are read last and win.
 #   PND_MSAA=0          no multisampling (the game draws 2D sprites; edges stay as the PC draws them)
-#   PND_FRAMES_AHEAD=1  the driver one frame ahead, not its default (as gibletto's ports and MBAACC run)
+#   PND_FRAMES_AHEAD=1  the driver one frame ahead, not its default (as gibletto's ports run)
 #   PND_CPU_MHZ=1000    the ARM at 1000 MHz while the game runs (the driver sets it and puts the clock back after;
 #                       when the game ends at once on a core change the driver's put-back does not run, so this script
 #                       puts the clock back itself after the program, however it ended)
@@ -52,14 +52,14 @@ cf=/sys/devices/system/cpu/cpu0/cpufreq
 # MiSTer's kernel has the clock driver but does not load it by itself; without it the game runs at 800 MHz
 [ -d $cf ] || modprobe socfpga-cpufreq 2>/dev/null
 khz=$(cat $cf/scaling_cur_freq 2>/dev/null)
-# CPU0 left to the game thread while the game runs (as the MBAACC port's mbaa-mister.sh): every other process's
+# CPU0 left to the game thread while the game runs: every other process's
 # threads that may run on both CPUs (MiSTer's own sync loop /etc/resync, menu daemons, proftpd, sshd, kswapd0,
 # kcompactd0, ...) and every device interrupt that goes to both (USB, the SD card, SPI, the framebuffer, ...) are put on
 # CPU1 before the game starts; misterzine-plex's menu_launcher.py (python3 .../misterzine-plex/menu_launcher.py, matched
 # by its arguments), which reads /tmp/CORENAME 10 times a second, is paused (SIGSTOP); the kernel's memory compaction in
 # the background is turned off (compaction_proactiveness and watermark_boost_factor at 0: kcompactd, woken on CPU1,
-# moves the game's heap pages, and a game thread touching a page in its move waits until kcompactd has CPU1 again; in
-# the MBAACC port that held its game thread 7-38 ms a frame mid-fight). What was changed is written in
+# moves the game's heap pages, and a game thread touching a page in its move waits until kcompactd has CPU1 again,
+# which can hold the game thread for several milliseconds a frame). What was changed is written in
 # /tmp/th06-cpu.<this script's pid> and put back exactly after: a task or an interrupt only if it is still where this
 # script put it, a task born meanwhile of one put there to that one's CPUs, the poller continued only if it is the same
 # process, a vm setting only if still 0. The put-back is done by a watcher waiting on a lock this script and the game
@@ -68,11 +68,11 @@ khz=$(cat $cf/scaling_cur_freq 2>/dev/null)
 # only moved: /etc/resync (writes must reach the card), sshd, proftpd, the network, bluetooth, udev (pads), MiSTer's
 # main program, the launcher and pinedrad.sh (they read an inotify pipe: stopped, the core load they wait for is lost).
 # Needs python3 (MiSTer has it); without it nothing is moved. The game's own threads are started after and keep the
-# CPUs they choose (board, 2026-12-14): the game thread CPU0 at nice 0 (Pinedra's driver pins the thread that opens GL
+# CPUs they choose (as measured on a MiSTer): the game thread CPU0 at nice 0 (Pinedra's driver pins the thread that opens GL
 # there), Pinedra's sound thread (SDLAudioP2) CPU0 at nice -20, a thread at nice -10 (src/FieldLock.cpp's level) and
 # two more of the game's CPU0, Pinedra's driver thread CPU1 at nice -10; MiSTer_TH06, the main program, already on CPU1.
 # The interrupts go to CPU1 as well: it has room (the driver thread used about 40% of it). Board, stage 1 Normal, 20 s
-# at 1000 MHz (lane meleeQuiet): no repeated field in 1198 without the block, with it, or with the interrupts left.
+# at 1000 MHz: no repeated field in 1198 without the block, with it, or with the interrupts left.
 # TH06_IRQ_CPU=0 puts them on CPU0, =both leaves them.
 # "pin FILE PID..." puts every task (not PIDs' and its own) whose CPUs are all of them on CPU1, and every interrupt
 # with a handler whose affinity is all CPUs on TH06_IRQ_CPU's (CPU1 by default), turns the background compaction off,

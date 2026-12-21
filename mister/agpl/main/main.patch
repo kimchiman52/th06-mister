@@ -363,7 +363,7 @@ index a97e9e7..bf3eeb2 100644
 +			// upstream goes on here (mgl->done is set only at the next turn): the !mgl->done branch below takes
 +			// menusub = submenu (-1), which equals manual_submenu (-1: the core has no manual), so it falls through to
 +			// MENU_DOC_FILE_SELECTED -> video_chvt(2) -> VT_WAITACTIVE, which never returns on the Pinedra core: the OSD
-+			// dead and MiSTer_cmd unread (a shortcut with a <file> line, as Pinedra Collection wrote; board 2026-12-20)
++			// dead and MiSTer_cmd unread (a shortcut with a <file> line, as Pinedra Collection wrote)
 +			break;
  		}
  

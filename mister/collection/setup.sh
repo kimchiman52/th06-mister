@@ -39,6 +39,9 @@ if [ -z "$pkg" ]; then
 fi
 [ -f "$pkg" ] || fail "no package $pkg"
 [ -d "$FAT" ] || fail "no folder $FAT"
+# the port runs on Pinedra Collection's core: without it nothing is placed
+[ -f "$FAT/pinedra/config/Pinedra Collection.rbf" ] ||
+    fail "Pinedra Collection is not installed (its core $FAT/pinedra/config/Pinedra Collection.rbf is missing): install Pinedra Collection 20261213c or later first, then run this again. Nothing was placed."
 say "Package: $pkg"
 
 rm -rf "$STAGE"

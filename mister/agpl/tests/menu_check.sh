@@ -1,7 +1,7 @@
 #!/bin/bash
 # mister/agpl/tests/menu_check.sh [MENU_CPP]: builds menu_render.cpp on the patched menu.cpp (default: the one
 # mister/agpl/build-main.sh leaves in build/mister-main/src) and compares the OSD lines it draws with the ones written
-# here by hand from sb's order (2026-12-13) and the Pinedra core's CONF_STR (pinedra-confstr.txt):
+# here by hand from the intended order and the Pinedra core's CONF_STR (pinedra-confstr.txt):
 #   th06 / th07: Button check, Orientation (th06: Hitbox and Language below it), the core's lines, Restart; on the core's Video page Vsync right after
 #     VSync follows, and the core's choices below it still reach the core's own options (its count of them);
 #   Animal Crossing (nookery): Volume, D-pad, Button check, then the core's lines; its Video page the core's own.

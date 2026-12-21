@@ -1,5 +1,4 @@
-// mister: the field lock (the MBAACC port's, mbaacc-decomp port/mister/mister_fieldlock.h and mister_front.c's
-//   fieldwatch_main / fieldlock_step, f88cdaa76, carried over; here from th07 8e5283c: built for the ARM Linux build only).
+// mister: the field lock (built for the ARM Linux build only).
 //
 // Why: with vsync off (TH06_SWAP=0, the MiSTer default) the Pinedra core shows, at each field's take, the last frame it
 //   has finished (pinedra doc/CORE.md "Framebuffers on screen"; the display word at control block 0x2008 counts the

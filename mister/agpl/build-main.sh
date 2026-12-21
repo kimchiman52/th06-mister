@@ -1,9 +1,8 @@
 #!/bin/sh
 # mister/agpl/build-main.sh: MiSTer_TH06, the MiSTer main program for th06's menu entry: MiSTer-devel's Main_MiSTer at
 # the commit in UPSTREAM beside this script, with main/*.patch applied and main/'s own files added, cross-compiled in
-# upstream's own toolchain container (its .devcontainer/Dockerfile, with podman or docker). Taken from the MBAACC
-# port's port/mister/agpl/build-main.sh.
-# main/: main.patch (the MBAACC port's mbaacc.patch as it is: the hooks: fpga_io's before a core load, the scheduler's
+# upstream's own toolchain container (its .devcontainer/Dockerfile, with podman or docker).
+# main/: main.patch (the hooks: fpga_io's before a core load, the scheduler's
 # after the OSD's turn, input_poll's idle wait, menu's lines and pages of the main program's own, joymapping's repeat
 # of a button in "Define buttons", osd's buffer read for a picture of the OSD), th06_main.cpp (the program's main, in
 # place of upstream's main.cpp) and th06_game.h. Makefile.th06 is upstream's Makefile with the program named

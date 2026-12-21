@@ -1,14 +1,13 @@
 #!/bin/bash
-# mister/mkzip.sh: the MiSTer release zip, whole, from this tree: what goes in is mister/zip.txt (one line a file or
-# folder); nothing is taken from an earlier zip and nothing is patched by hand. Taken from the MBAACC port's
-# port/mister/mkzip.sh.
+# mister/mkzip.sh: the MiSTer release, whole, from this tree: what goes in is mister/zip.txt (one line a file or
+# folder); nothing is taken from an earlier release and nothing is patched by hand.
 #   mister/mkzip.sh [OUTDIR]   -> OUTDIR (default build/mister-zip):
-#       th06-mister-<VERSION>.zip          the release (VERSION: mister/VERSION)
-#       th06-mister-<VERSION>.tar.gz       the same files as Pinedra Collection's package (mister/collection/mktar.sh:
-#                                          MiSTer_TH06 at the top, Scripts/th06_setup.sh, games/th06/MANIFEST and VERSION)
-#       th06-mister-<VERSION>-source.zip   the source of the zip's programs: the paths mister/source.txt lists,
-#                                          at this tree's commit (git archive), to be published beside the release (the GPL's corresponding source)
-#       stage/                             the zip unpacked
+#       th06-mister-<VERSION>.tar.gz       the release, Pinedra Collection's package (VERSION: mister/VERSION;
+#                                          mister/collection/mktar.sh: MiSTer_TH06 at the top, Scripts/th06_setup.sh,
+#                                          games/th06/MANIFEST and VERSION)
+#       th06-mister-<VERSION>-source.zip   the source of the package's programs: the paths mister/source.txt lists,
+#                                          at this tree's commit (git archive), published beside the release (the GPL's corresponding source)
+#       stage/                             the release's files before they are packed
 #       source/                            the source zip unpacked, where th06 is built
 # The tree must be committed and clean (the source zip is its commit). The programs and libraries (zip.txt's @NAME):
 #   @th06               source/'s mister/build-arm.sh DEPS (built from the source zip alone; DEPS: the DEPS variable, else ../deps beside this tree, made by
@@ -18,18 +17,17 @@
 #   @libGL.so.1         pinedra-driver (https://github.com/catallo/pinedra-driver) at commit PND_COMMIT below (tag
 #   @libSDL2-2.0.so.0   v0.5.81: Pinedra Collection's runtime, which these ports use unmodified), built by its
 #   @libSDL2_image-2.0.so.0  ports/runtime/build.sh (podman or docker) into build/mister-libs/PND_COMMIT/, once, from
-#                       the checkout PINEDRA_DRIVER (else ~/Developer/pinedra-driver); checked against the md5s below
+#                       the checkout PINEDRA_DRIVER names; checked against the md5s below
 #   @NotoSans-SemiCondensed.ttf  Noto Sans SemiCondensed (the translations' Latin text: narrower than the CJK font's),
 #                       the file LATINFONT names (else Arch's noto-fonts-extra copy), checked against its md5 below
 #   @lang/<code>.txt    the language packs (English, Korean, Chinese, French, Spanish; @lang/<code>: a pack's replaced
 #                       pictures): mister/lang/thpatch2pack.py run
-#                       on thpatch's patch folders as served (THPATCH: the folder holding lang_en/, base_tsa/, ...;
-#                       else scratch/lane-thLang/dl/repo/patches in this tree)
+#                       on thpatch's patch folders as served (THPATCH: the folder holding lang_en/, base_tsa/, ...;; required)
 #   @NotoSansMonoCJKjp-Regular.otf  Noto Sans Mono CJK JP, the one face of Noto Sans CJK 2.004's collection
 #                       (github.com/notofonts/noto-cjk) the game draws its text with, taken out of it by
 #                       mister/ttcface.py (face 5, tables unchanged): the collection is the file FONT names (else Arch's
 #                       noto-fonts-cjk copy); both checked against their md5s below
-# Checks before the zip: every file ports_setup.txt's NEEDS names is there; no file holds this PC's paths; no game
+# Checks before packing: every file ports_setup.txt's NEEDS names is there; no file holds this PC's paths; no game
 # file (*.DAT, *.wav, *.anm, ...) is in it.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -47,11 +45,10 @@ FONT_MD5=2b4b13a20e2fbe92faa6b8285c12b368
 JPFONT_MD5=fcbf662c52c12b4676b2d7253a9ee410
 LATINFONT=${LATINFONT:-/usr/share/fonts/noto/NotoSans-SemiCondensed.ttf}
 LATINFONT_MD5=aeb9be05fef8a0e73f603bd205d16406
-THPATCH=${THPATCH:-$ROOT/scratch/lane-thLang/dl/repo/patches}
+THPATCH=${THPATCH:?set THPATCH to the thpatch patch folder}
 LANGS="en ko zh-hans fr es"
 VERSION=$(cat "$HERE/VERSION")
 NAME=$G-mister-$VERSION
-ZIP=$OUT/$NAME.zip
 SRCZIP=$OUT/$NAME-source.zip
 ST=$OUT/stage
 say() { echo "mkzip: $*"; }
@@ -89,7 +86,7 @@ grep -q "^Main_MiSTer $(cat "$HERE/agpl/UPSTREAM") " "$ROOT/build/mister-main/ma
 LIBS=$ROOT/build/mister-libs/$PND_COMMIT
 if ! md5ok "$LIBS/libGL.so.1" $PND_MD5_GL || ! md5ok "$LIBS/libSDL2-2.0.so.0" $PND_MD5_SDL ||
     ! md5ok "$LIBS/libSDL2_image-2.0.so.0" $PND_MD5_IMG; then
-    PD=${PINEDRA_DRIVER:-$HOME/Developer/pinedra-driver}
+    PD=${PINEDRA_DRIVER:-}
     git -C "$PD" cat-file -e "$PND_COMMIT^{commit}" 2> /dev/null ||
         die "no pinedra-driver checkout with commit $PND_COMMIT at $PD (set PINEDRA_DRIVER)"
     say "Pinedra's runtime (pinedra-driver $PND_COMMIT, ports/runtime/build.sh; log $OUT/build-libs.log)"
@@ -134,7 +131,7 @@ built() {
 }
 
 # ---- the stage: zip.txt's lines ---------------------------------------------------------------------------------
-rm -rf "$ST" "$ZIP"
+rm -rf "$ST" "$OUT/$NAME.zip"
 mkdir -p "$ST"
 while IFS='|' read -r mode to from; do
     case "$mode" in '' | '#'*) continue ;; esac
@@ -177,8 +174,6 @@ game=$(find "$ST" -type f \( -iname '*.dat' -o -iname '*.wav' -o -iname '*.anm' 
     -o -iname '*.msg' -o -iname '*.rpy' -o -iname '*.exe' -o -iname '*.cfg' \) | sed "s|^$ST/||")
 [ -z "$game" ] || die "a game or player file in the zip: $game"
 
-# ---- the zip ----------------------------------------------------------------------------------------------------------
-(cd "$ST" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||' | LC_ALL=C sort | xargs -d '\n' zip -q -r -X "$ZIP")
-say "$ZIP: $(unzip -Z1 "$ZIP" | grep -c -v '/$') files, $(wc -c < "$ZIP") bytes, md5 $(md5sum < "$ZIP" | cut -c1-8)"
+# ---- the package ------------------------------------------------------------------------------------------------------
 say "$SRCZIP: commit $COMMIT, $(wc -c < "$SRCZIP") bytes"
 bash "$HERE/collection/mktar.sh" "$ST" $G $G MiSTer_TH06 "$VERSION" "$OUT"
