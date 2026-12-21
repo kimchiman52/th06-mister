@@ -28,7 +28,7 @@
 755|games/th06/launcher.sh|mister/launcher.sh
 755|games/th06/th06-mister.sh|mister/th06-mister.sh
 644|games/th06/ports_setup.txt|mister/ports_setup.txt
-644|_Ports/Touhou 6.mgl|mister/sd/_Ports/Touhou 6.mgl
+644|_Other/Touhou 6 (Pinedra).mgl|mister/sd/_Other/Touhou 6 (Pinedra).mgl
 755|Scripts/kimch_ports_setup.sh|mister/sd/Scripts/kimch_ports_setup.sh
 # licences and notices (THIRD-PARTY.txt names each), and MiSTer_TH06's source (the AGPL's)
 644|games/th06/licenses|mister/licences

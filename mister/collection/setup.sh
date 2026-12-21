@@ -1,6 +1,6 @@
 #!/bin/bash
 # @ID@_setup.sh: installs this port from its package for Pinedra Collection, @ID@-mister-<VERSION>.tar.gz (the files
-# below the SD card's top: MiSTer_@UP@, games/@ID@/ with MANIFEST and VERSION, Scripts/, _Ports/), then sets it up with
+# below the SD card's top: MiSTer_@UP@, games/@ID@/ with MANIFEST and VERSION, Scripts/, _Other/), then sets it up with
 # Scripts/kimch_ports_setup.sh, the setup every one of kimchiman52's port zips carries (its PORTS_SETUP_ONLY and
 # PORTS_SETUP_MAIN_INI: this port alone, the MiSTer.ini section also when MiSTer uses another ini).
 #

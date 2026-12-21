@@ -51,6 +51,6 @@ title.jpg (the game's picture in Pinedra Collection)
   A screenshot of the game's title screen in Japanese, 640 x 480, taken from this port on a PC; the game's art is
   (c) Team Shanghai Alice.
 
-launcher.sh, th06-mister.sh, ports_setup.txt, ../../Scripts/kimch_ports_setup.sh, ../../_Ports/Touhou 6.mgl
+launcher.sh, th06-mister.sh, ports_setup.txt, ../../Scripts/kimch_ports_setup.sh, ../../_Other/Touhou 6 (Pinedra).mgl
   This port's scripts (their own source), under the GPL 3.0 as the port. launcher.sh is taken from the Pinedra SDK's
   standalone/launcher.sh and stays under its licence (pinedra-driver, LGPL 3.0: LGPL-3.0.txt).

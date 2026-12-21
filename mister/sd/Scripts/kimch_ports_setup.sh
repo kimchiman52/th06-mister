@@ -6,7 +6,8 @@
 #
 # A port is a game folder games/<port>/ with a ports_setup.txt in it (the port's description, read here):
 #   NAME   the menu entry's name                       SETS  its MiSTer ini section(s) (the core name / setname)
-#   KIND   pinedra: _Ports/<NAME>.mgl runs Pinedra Collection's core under the setname; rbf: the port's own core(s)
+#   KIND   pinedra: _Other/<NAME> (Pinedra).mgl runs Pinedra Collection's core under the setname (the folder and the
+#          name as the other authors' Pinedra ports have theirs); rbf: the port's own core(s)
 #          in <folder>/core/, put into the menu folder that holds an older copy (_Other for installs before), else
 #          into _Ports
 #   MAIN   the main program MiSTer runs for the section (main=; relative to the folder: ../../MiSTer_X at the top)
@@ -33,7 +34,7 @@
 #                              player's game files (port_check) only says what is missing, it does not stop the setup
 #   PORTS_SETUP_MAIN_INI=1     the sections go into MiSTer.ini too when MiSTer uses another ini now (Pinedra
 #                              Collection reads MiSTer.ini for them), with its header written exactly [SET]
-VERSION=20261219a
+VERSION=20261220a
 export LC_ALL=C     # bytes: a BOM, Japanese file names
 FAT=${PORTS_SETUP_FAT:-/media/fat}     # (another root only for a test on a PC)
 ONLY=${PORTS_SETUP_ONLY:-}
@@ -264,11 +265,12 @@ one_port() {
         old_routes
         # the menu entry: Pinedra Collection's core under our name (MiSTer keeps the pad's mapping, the OSD's
         # settings and the ini section by it)
-        mkdir -p "$FAT/_Ports"
+        # under _Other, named "<NAME> (Pinedra)", as the other authors' Pinedra ports have theirs
+        mkdir -p "$FAT/_Other"
         printf '%s\n' '<mistergamedescription>' "  <rbf>$COLL</rbf>" "  <setname same_dir=\"1\">${SETS[0]}</setname>" \
-            '</mistergamedescription>' | put_file "$FAT/_Ports/$NAME.mgl" || notup "_Ports/$NAME.mgl could not be written"
-        say "  menu entry _Ports/$NAME"
-        ENTRY="_Ports > $NAME"
+            '</mistergamedescription>' | put_file "$FAT/_Other/$NAME (Pinedra).mgl" || notup "_Other/$NAME (Pinedra).mgl could not be written"
+        say "  menu entry _Other/$NAME (Pinedra)"
+        ENTRY="_Other > $NAME (Pinedra)"
         ;;
     rbf)
         ls "$HERE"/core/*.rbf > /dev/null 2>&1 || notup "$HERE/core has no core (.rbf): copy the whole folder from the zip again."

@@ -32,4 +32,4 @@ Pinedra GPU core (Pinedra Collection). It is the Touhou 6 decompilation's portab
 
 See README.txt (the same text as README-th06.txt at the zip's top): unzip onto the SD card, copy your six
 紅魔郷*.DAT files and the bgm folder into games/th06, run Scripts > kimch_ports_setup once, play from
-_Ports > Touhou 6.
+_Other > Touhou 6 (Pinedra).
