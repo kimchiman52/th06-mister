@@ -1,8 +1,9 @@
 #!/bin/bash
 # kimch_ports_setup.sh: sets up every one of kimchiman52's MiSTer ports found on the SD card, with nothing but MiSTer's own menu.
-# Every port's zip carries this same file as Scripts/kimch_ports_setup.sh (the newest copy may replace an older one on
-# unzipping: each copy handles any mix of the ports). Run it from MiSTer's menu: Scripts > kimch_ports_setup, once after
-# unzipping one or more ports (and again after picking another MiSTer ini, or after copying a newer zip over a port).
+# Every port's package (<port>-mister-<version>.tar.gz) carries this same file as Scripts/kimch_ports_setup.sh (a port's
+# install keeps a newer copy already on the card: each copy handles any mix of the ports). The package's own
+# Scripts/<port>_setup.sh runs it after installing; run it again from MiSTer's menu: Scripts > kimch_ports_setup (after
+# picking another MiSTer ini, or to check the ports on the card).
 #
 # A port is a game folder games/<port>/ with a ports_setup.txt in it (the port's description, read here):
 #   NAME   the menu entry's name                       SETS  its MiSTer ini section(s) (the core name / setname)
@@ -233,16 +234,16 @@ one_port() {
     . "$HERE/ports_setup.txt" || notup "$HERE/ports_setup.txt could not be read"
     NAME=${NAME:-$(basename "$HERE")}
     say "$NAME ($HERE)"
-    [ "${FORMAT:-1}" -le 1 ] 2> /dev/null || notup "its ports_setup.txt is newer than this Scripts/kimch_ports_setup.sh: copy the newest port zip's Scripts folder over it"
+    [ "${FORMAT:-1}" -le 1 ] 2> /dev/null || notup "its ports_setup.txt is newer than this Scripts/kimch_ports_setup.sh: install the newest package of any of the ports (its Scripts/kimch_ports_setup.sh replaces this one)"
     case $HERE in *' '*) notup "the folder's path has a space: $HERE" ;; esac
     [ ${#SETS[@]} -ge 1 ] && [ -n "${MAIN:-}" ] || notup "$HERE/ports_setup.txt names no section or main program"
     case $MAIN in /*) p=$MAIN ;; *) p=$HERE/$MAIN ;; esac
     p=$(cd "$(dirname "$p")" 2> /dev/null && pwd)/$(basename "$p")      # ../../MiSTer_X: the card's top
     case $p in "$FAT"/*) ;; *) notup "its main program $p is not on the SD card" ;; esac
     for f in ${NEEDS:-} ; do
-        [ -f "$HERE/$f" ] || notup "$HERE/$f is missing: copy the whole $(basename "$HERE") folder from the zip again."
+        [ -f "$HERE/$f" ] || notup "$HERE/$f is missing: install the port's package again."
     done
-    [ -f "$p" ] || notup "$p is missing: copy it from the zip again."
+    [ -f "$p" ] || notup "$p is missing: install the port's package again."
     chmod +x "$p" $(for f in ${NEEDS:-}; do echo "$HERE/$f"; done) 2> /dev/null
     if ! port_check; then
         [ -n "$ONLY" ] || notup "see above"
@@ -273,7 +274,7 @@ one_port() {
         ENTRY="_Other > $NAME (Pinedra)"
         ;;
     rbf)
-        ls "$HERE"/core/*.rbf > /dev/null 2>&1 || notup "$HERE/core has no core (.rbf): copy the whole folder from the zip again."
+        ls "$HERE"/core/*.rbf > /dev/null 2>&1 || notup "$HERE/core has no core (.rbf): install the port's package again."
         old_routes
         : > "$WORK/entry"
         for f in "$HERE"/core/*.rbf; do
@@ -282,7 +283,7 @@ one_port() {
         done
         ENTRY="$NAME, in the menu: $(sort -u "$WORK/entry" | sed 's/^_//' | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
         ;;
-    *) notup "its ports_setup.txt has KIND=$KIND, which this Scripts/kimch_ports_setup.sh does not know: copy the newest port zip's Scripts folder over it" ;;
+    *) notup "its ports_setup.txt has KIND=$KIND, which this Scripts/kimch_ports_setup.sh does not know: install the newest package of any of the ports (its Scripts/kimch_ports_setup.sh replaces this one)" ;;
     esac
     for f in "${SETS[@]}"; do printf '%s\tmain=%s\n' "$f" "${p#$FAT/}" >> "$WORK/ini"; done
     # the setup script of an install before (Scripts/<port>_setup.sh): this one does its work now
@@ -320,7 +321,7 @@ while IFS= read -r d; do
     say
 done < "$WORK/dirs"
 if [ $n -eq 0 ]; then
-    say "No port found: unzip a port's zip onto the SD card's top first (its games/<port> folder with ports_setup.txt)."
+    say "No port found: install a port's package first (it puts games/<port>/ports_setup.txt on the card)."
     err "no games/${ONLY:-<port>}/ports_setup.txt on $FAT"
     exit 1
 fi

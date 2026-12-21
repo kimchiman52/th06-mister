@@ -1,7 +1,7 @@
 #!/bin/bash
 # @ID@_setup.sh: installs this port from its package for Pinedra Collection, @ID@-mister-<VERSION>.tar.gz (the files
 # below the SD card's top: MiSTer_@UP@, games/@ID@/ with MANIFEST and VERSION, Scripts/, _Other/), then sets it up with
-# Scripts/kimch_ports_setup.sh, the setup every one of kimchiman52's port zips carries (its PORTS_SETUP_ONLY and
+# Scripts/kimch_ports_setup.sh, the setup every one of kimchiman52's port packages carries (its PORTS_SETUP_ONLY and
 # PORTS_SETUP_MAIN_INI: this port alone, the MiSTer.ini section also when MiSTer uses another ini).
 #
 #     @UP@_FAT=/media/fat bash @ID@_setup.sh PACKAGE     (as Pinedra Collection runs it; @UP@_FAT: the card's top)
@@ -67,7 +67,8 @@ done < "$STAGE/new.txt"
 [ -f "$STAGE/old.txt" ] && grep -vxF -f "$STAGE/new.txt" "$STAGE/old.txt" | while IFS= read -r p; do
     rm -f "$FAT/$p" && say "Removed $p (not in this version)."
 done
-# a standalone zip's install had the main program in the game's folder: this package's is at the card's top
+# a main program an install before put in the game's folder (games/<ID>/MiSTer_*): taken out, as this package's is at
+# the card's top
 for f in "$GAME"/MiSTer_*; do
     [ -f "$f" ] && [ -f "$FAT/MiSTer_$UP" ] && rm -f "$f" && say "Removed games/$ID/$(basename "$f") (now MiSTer_$UP at the card's top)."
 done
